@@ -45,14 +45,17 @@ def validate_jwt_session():
 
 # Helper function to apply island filter for judiciaire and policier users
 def apply_island_filter(query, island_field, force_country=None):
-    """Apply island/country filter for judiciaire and policier users.
+    """Apply island/country filter for judiciaire, policier and dgrtr users.
     - Administrateur users can optionally filter by a specific country using force_country parameter.
-    - Judiciaire and policier users can only see data for their assigned island/country."""
+    - Judiciaire and policier users can only see data for their assigned island/country.
+    - dgrtr users are scoped the same way only if they have a country set — in
+      practice that's directeur_regional; directeur_technique/général/employe
+      normally have none, so this is a no-op for them (national scope)."""
     # If force_country is explicitly provided and user is admin, apply it
     if force_country and current_user.role == 'administrateur':
         query = query.filter(island_field == force_country)
     # Otherwise apply default role-based filter
-    elif current_user.role in ['judiciaire', 'policier'] and current_user.country:
+    elif current_user.role in ['judiciaire', 'policier', 'dgrtr'] and current_user.country:
         query = query.filter(island_field == current_user.country)
     return query
 

@@ -1548,7 +1548,9 @@ def vehicles_page():
 @main_bp.route('/licenses')
 @roles_required('administrateur', 'dgrtr')
 def licenses_page():
-    _require_dgrtr_staff()
+    # Directeur régional has access here (scoped to their own island) unlike
+    # the other DGRTR-internal pages _require_dgrtr_staff() still blocks them
+    # from — only employe stays excluded on this one.
     if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'employe':
         abort(403)
     return render_template('licenses.html')
@@ -1557,7 +1559,9 @@ def licenses_page():
 @main_bp.route('/dgrtr-dashboard')
 @roles_required('administrateur', 'dgrtr')
 def dgrtr_dashboard():
-    _require_dgrtr_staff()
+    # Directeur régional has access here too — scoped to their own island's
+    # dossiers (see list_dossiers_permis), can process through verification
+    # but doesn't see the DG-signature/DT-print steps (hidden client-side).
     return render_template('dgrtr_dashboard.html')
 
 
@@ -1974,6 +1978,8 @@ def license_print_card(license_id):
 @main_bp.route('/licenses/print-requests')
 @roles_required('administrateur', 'judiciaire', 'dgrtr')
 def license_print_requests_page():
+    if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'directeur_regional':
+        abort(403)
     return render_template('license_print_requests.html')
 
 
@@ -5955,9 +5961,9 @@ def dgrtr_search_permis_page():
 @main_bp.route('/dgrtr/imprimer-permis-temporaire')
 @roles_required('dgrtr')
 def dgrtr_print_permis_temporaire_page():
-    if getattr(current_user, 'dgrtr_type', None) != 'directeur_regional':
-        abort(403)
-    return render_template('dgrtr_print_permis_temporaire.html')
+    # Directeur régional now manages this through /licenses and /dgrtr-dashboard
+    # instead, so this standalone page is retired for them too.
+    abort(403)
 
 
 @vehicle_bp.route('/<int:vehicle_id>', methods=['DELETE'])
@@ -9147,7 +9153,9 @@ def _block_directeur_general():
 
 
 def _require_dgrtr_staff():
-    """Block directeur_regional from DGRTR-internal pages (dashboard, licences, stats, etc.)."""
+    """Block directeur_regional from the A4 license print action — that one stays
+    directeur_technique-exclusive (consistent with step 7 being hidden from them
+    in the dossier workflow). /licenses and /dgrtr-dashboard no longer call this."""
     if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'directeur_regional':
         abort(403)
 
