@@ -161,6 +161,7 @@
             {% endif %}
 
             {% if current_user.is_authenticated and (current_user.role == 'dgrtr') %}
+            <a class="nav-link text-white {% if request.path.startswith('/dgrtr/assurances') %}active{% endif %}" href="/dgrtr/assurances"><i class="fas fa-shield-halved me-2"></i> Assurances</a>
             {% if current_user.dgrtr_type == 'directeur_regional' %}
             {# DR : nav "police-style" — Cartes Grises + Rapport CG #}
             <a class="nav-link text-white {% if request.path.startswith('/dgrtr/cartes-grises') %}active{% endif %}" href="/dgrtr/cartes-grises"><i class="fas fa-car me-2"></i> Cartes Grises Provi</a>

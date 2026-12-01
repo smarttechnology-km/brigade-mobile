@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="container-fluid py-4 px-4">
+
+  <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+      <h2 class="mb-0"><i class="fas fa-shield-halved me-2"></i>{{ insurance.company_name }}</h2>
+      <small class="text-muted">{{ insurance.island or 'Île non renseignée' }}{% if insurance.phone %} · {{ insurance.phone }}{% endif %}</small>
+    </div>
+    <a href="/dgrtr/assurances" class="btn btn-outline-secondary">
+      <i class="fas fa-arrow-left me-2"></i>Retour
+    </a>
+  </div>
+
+  <div class="row g-3 mb-4" id="ins-stats-row"></div>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <h6 class="text-muted mb-3"><i class="fas fa-user-tie me-2"></i>Comptes</h6>
+      <div id="ins-accounts-list" class="text-muted">Chargement...</div>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+      <div class="card-body pb-0 d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <h6 class="text-muted mb-0"><i class="fas fa-car me-2"></i>Véhicules assurés</h6>
+        <span class="small text-muted" id="ins-vehicles-count">—</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Immatriculation</th>
+              <th>Propriétaire</th>
+              <th>Type</th>
+              <th>Assuré depuis le</th>
+              <th class="text-end">Attestation</th>
+            </tr>
+          </thead>
+          <tbody id="ins-v-tbody">
+            <tr><td colspan="5" class="text-center text-muted py-4">Chargement...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var INS_ID = {{ insurance.id }};
+
+function insdEsc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function insdStatCard(num, label) {
+  return `<div class="col-6 col-md-3">
+    <div class="card h-100 border-0 shadow-sm">
+      <div class="card-body py-3 px-3">
+        <div class="fw-bold" style="font-size:22px;">${num}</div>
+        <div class="small text-muted">${label}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  fetch('/api/dgrtr/insurances/' + INS_ID, { credentials: 'same-origin' })
+    .then(r => r.json())
+    .then(data => {
+      document.getElementById('ins-stats-row').innerHTML =
+        insdStatCard(data.accounts.length, 'Comptes') +
+        insdStatCard(data.vehicles.length, 'Véhicules assurés') +
+        insdStatCard(data.accounts.filter(a => a.has_attestation_template).length, "Avec modèle d'attestation");
+
+      const accEl = document.getElementById('ins-accounts-list');
+      if (!data.accounts.length) {
+        accEl.innerHTML = '<span class="text-muted">Aucun compte associé.</span>';
+      } else {
+        accEl.innerHTML = data.accounts.map(a => `
+          <div class="d-flex align-items-center justify-content-between border-bottom py-2">
+            <div>
+              <div class="fw-semibold">${insdEsc(a.username)}</div>
+              <div class="small text-muted">${insdEsc(a.contact_person) || '—'} ${a.contact_phone ? '· ' + insdEsc(a.contact_phone) : ''} ${a.contact_email ? '· ' + insdEsc(a.contact_email) : ''}</div>
+            </div>
+            <div>
+              ${a.is_active ? '<span class="badge bg-success">Actif</span>' : '<span class="badge bg-secondary">Inactif</span>'}
+              ${a.has_attestation_template ? '<span class="badge bg-info text-dark ms-1">Modèle configuré</span>' : '<span class="badge bg-warning text-dark ms-1">Sans modèle</span>'}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      document.getElementById('ins-vehicles-count').textContent =
+        data.vehicles.length + ' véhicule' + (data.vehicles.length === 1 ? '' : 's');
+
+      const tbody = document.getElementById('ins-v-tbody');
+      if (!data.vehicles.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Aucun véhicule assuré par cette agence.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.vehicles.map(v => `
+        <tr>
+          <td class="font-monospace">${insdEsc(v.license_plate)}</td>
+          <td>${insdEsc(v.owner_name) || '—'}</td>
+          <td>${insdEsc(v.vehicle_type) || '—'}</td>
+          <td>${v.assigned_at || '—'}</td>
+          <td class="text-end">
+            ${v.has_attestation_template
+              ? `<a class="btn btn-sm btn-outline-primary" target="_blank" href="/dgrtr/assurances/${INS_ID}/vehicles/${v.vehicle_id}/attestation"><i class="fas fa-file-shield me-1"></i>Voir l'attestation</a>`
+              : '<span class="small text-muted">Pas de modèle</span>'}
+          </td>
+        </tr>
+      `).join('');
+    })
+    .catch(() => {
+      document.getElementById('ins-v-tbody').innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">Erreur de chargement.</td></tr>';
+    });
+});
+</script>
+
+{% endblock %}
