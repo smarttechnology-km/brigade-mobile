@@ -6503,6 +6503,104 @@ def delete_auto_ecole_vehicule(auto_ecole_id, vehicule_id):
 
 
 # ─────────────────────────────────────────────
+#  DGRTR — Agences d'assurance (lecture seule)
+#  Les agences et leurs comptes sont gérés depuis Smart Tech ; DGRTR n'a ici
+#  qu'une vue d'ensemble + le détail des véhicules assurés par chacune.
+# ─────────────────────────────────────────────
+
+def _is_dgrtr_viewer():
+    return current_user.is_admin or getattr(current_user, 'role', '') == 'dgrtr'
+
+
+@api_bp.route('/dgrtr/insurances', methods=['GET'])
+@login_required
+def dgrtr_list_insurances():
+    if not _is_dgrtr_viewer():
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import InsuranceAccount
+
+    query = Insurance.query
+    # Un directeur_regional ne voit que les agences de sa propre île — même
+    # logique que pour les auto-écoles et les dossiers permis.
+    if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'directeur_regional' and current_user.country:
+        query = query.filter(Insurance.island == current_user.country)
+
+    companies = query.order_by(Insurance.company_name).all()
+    account_ids_by_insurance = {}
+    for ins in companies:
+        account_ids_by_insurance[ins.id] = [a.id for a in ins.accounts]
+
+    all_account_ids = [aid for ids in account_ids_by_insurance.values() for aid in ids]
+    counts_by_account = {}
+    if all_account_ids:
+        rows = (db.session.query(VehicleInsuranceAssignment.insurance_account_id, db.func.count(VehicleInsuranceAssignment.id))
+                .filter(VehicleInsuranceAssignment.insurance_account_id.in_(all_account_ids))
+                .group_by(VehicleInsuranceAssignment.insurance_account_id).all())
+        counts_by_account = dict(rows)
+
+    result = []
+    for ins in companies:
+        data = ins.to_dict()
+        data['accounts_count'] = len(account_ids_by_insurance[ins.id])
+        data['vehicles_count'] = sum(counts_by_account.get(aid, 0) for aid in account_ids_by_insurance[ins.id])
+        result.append(data)
+    return jsonify(result)
+
+
+@api_bp.route('/dgrtr/insurances/<int:insurance_id>', methods=['GET'])
+@login_required
+def dgrtr_get_insurance_detail(insurance_id):
+    if not _is_dgrtr_viewer():
+        return jsonify({'error': 'Accès refusé'}), 403
+
+    ins = Insurance.query.get_or_404(insurance_id)
+    if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'directeur_regional' and current_user.country:
+        if ins.island and ins.island != current_user.country:
+            return jsonify({'error': 'Accès refusé'}), 403
+
+    accounts = ins.accounts
+    account_ids = [a.id for a in accounts]
+    assignments = (VehicleInsuranceAssignment.query
+                   .filter(VehicleInsuranceAssignment.insurance_account_id.in_(account_ids))
+                   .order_by(VehicleInsuranceAssignment.assigned_at.desc())
+                   .all()) if account_ids else []
+
+    accounts_by_id = {a.id: a for a in accounts}
+    vehicle_ids = [a.vehicle_id for a in assignments]
+    vehicles_by_id = {v.id: v for v in Vehicle.query.filter(Vehicle.id.in_(vehicle_ids)).all()} if vehicle_ids else {}
+
+    vehicles = []
+    for a in assignments:
+        v = vehicles_by_id.get(a.vehicle_id)
+        account = accounts_by_id.get(a.insurance_account_id)
+        if not v:
+            continue
+        vehicles.append({
+            'assignment_id': a.id,
+            'vehicle_id': v.id,
+            'license_plate': v.license_plate,
+            'owner_name': v.owner_name,
+            'vehicle_type': v.vehicle_type,
+            'assigned_at': a.assigned_at.strftime('%d/%m/%Y') if a.assigned_at else '',
+            'insurance_account_id': a.insurance_account_id,
+            'has_attestation_template': bool(account and account.attestation_template),
+        })
+
+    data = ins.to_dict()
+    data['accounts'] = [{
+        'id': a.id,
+        'username': a.username,
+        'contact_person': a.contact_person or '',
+        'contact_email': a.contact_email or '',
+        'contact_phone': a.contact_phone or '',
+        'is_active': a.is_active,
+        'has_attestation_template': bool(a.attestation_template),
+    } for a in accounts]
+    data['vehicles'] = vehicles
+    return jsonify(data)
+
+
+# ─────────────────────────────────────────────
 #  DGRTR — Examen théorique (banque de questions + paramètres)
 #  Accessible uniquement au DG et au DT.
 # ─────────────────────────────────────────────

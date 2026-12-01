@@ -6554,6 +6554,69 @@ def insurance_attestation_print(vehicle_id):
                            tpl_json=json.dumps(tpl_without_logo))
 
 
+@main_bp.route('/dgrtr/assurances')
+@roles_required('administrateur', 'dgrtr')
+def dgrtr_insurances_page():
+    """Vue d'ensemble, pour DGRTR, des agences d'assurance gérées par Smart Tech."""
+    return render_template('dgrtr_assurances.html')
+
+
+@main_bp.route('/dgrtr/assurances/<int:insurance_id>')
+@roles_required('administrateur', 'dgrtr')
+def dgrtr_insurance_detail_page(insurance_id):
+    ins = Insurance.query.get_or_404(insurance_id)
+    if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'directeur_regional' and current_user.country:
+        if ins.island and ins.island != current_user.country:
+            abort(403)
+    return render_template('dgrtr_assurance_detail.html', insurance=ins)
+
+
+@main_bp.route('/dgrtr/assurances/<int:insurance_id>/vehicles/<int:vehicle_id>/attestation')
+@roles_required('administrateur', 'dgrtr')
+def dgrtr_insurance_vehicle_attestation(insurance_id, vehicle_id):
+    """Aperçu, côté DGRTR, de l'attestation d'un véhicule pour une agence donnée
+    — même rendu que insurance_attestation_print, mais l'agence vient de l'URL
+    plutôt que de current_user, puisque le visiteur n'est pas ce compte."""
+    ins = Insurance.query.get_or_404(insurance_id)
+    if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'directeur_regional' and current_user.country:
+        if ins.island and ins.island != current_user.country:
+            abort(403)
+
+    assignment = (VehicleInsuranceAssignment.query
+                  .join(InsuranceAccount, VehicleInsuranceAssignment.insurance_account_id == InsuranceAccount.id)
+                  .filter(VehicleInsuranceAssignment.vehicle_id == vehicle_id,
+                          InsuranceAccount.insurance_id == ins.id)
+                  .first_or_404())
+    account = assignment.insurance_account
+    vehicle = Vehicle.query.get_or_404(vehicle_id)
+
+    tpl = {}
+    if account.attestation_template:
+        try:
+            tpl = json.loads(account.attestation_template)
+        except Exception:
+            tpl = {}
+    created_year = account.created_at.strftime('%Y') if account.created_at else now_comoros().strftime('%Y')
+    vehicle_data = {
+        'id': vehicle.id,
+        'license_plate': vehicle.license_plate,
+        'owner_name': vehicle.owner_name,
+        'owner_address': vehicle.owner_address or vehicle.owner_island or '',
+        'vehicle_type': vehicle.vehicle_type,
+        'model': vehicle.model or '',
+        'insurance_expiry': vehicle.insurance_expiry.strftime('%d/%m/%Y') if vehicle.insurance_expiry else '—',
+        'today': now_comoros().strftime('%d/%m/%Y'),
+        'insurance_id': account.id,
+        'insurance_year': created_year,
+    }
+    # Pas d'optimisation "logo chargé à part" ici (cette page est une consultation
+    # ponctuelle, pas un aller-retour fréquent comme pour le compte assurance
+    # lui-même) — le logo est inclus directement dans le template transmis.
+    return render_template('insurance_attestation_print.html',
+                           vehicle_json=json.dumps(vehicle_data),
+                           tpl_json=json.dumps(tpl))
+
+
 @vehicle_bp.route('/insurance-accounts/me/password', methods=['PUT'])
 @login_required
 def update_insurance_account_password():
