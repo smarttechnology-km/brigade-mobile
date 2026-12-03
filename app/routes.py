@@ -2841,6 +2841,58 @@ def import_vehicles_csv():
     }), 200
 
 
+PLATE_ISLAND_CODES = {'71': 'Anjouan', '72': 'Moheli', '73': 'Grande Comore'}
+
+
+@vehicle_bp.route('/fix-missing-islands', methods=['POST'])
+@login_required
+def fix_missing_vehicle_islands():
+    """Maintenance ponctuelle : une partie des véhicules importés depuis le
+    registre AUTOTP (Anjouan) s'est retrouvée sans owner_island (le champ
+    source était trop incohérent pour en déduire l'île de façon fiable), et
+    certaines plaques ont un espace interne (ex: "044 V 71") qu'on retire. Le
+    dernier nombre de la plaque donne l'île (71 Anjouan / 72 Moheli / 73 Grande
+    Comore), d'où les deux corrections faites ensemble ici."""
+    if current_user.role != 'administrateur':
+        return jsonify({'error': 'Accès réservé aux administrateurs'}), 403
+
+    all_vehicles = Vehicle.query.all()
+    existing_plates = {v.license_plate for v in all_vehicles if v.license_plate}
+
+    islands_fixed = 0
+    plates_fixed = 0
+    plate_conflicts = []
+    for v in all_vehicles:
+        plate = (v.license_plate or '').strip()
+        # Last two characters once spaces are stripped, so this detects the
+        # island code the same way whether the plate still has its internal
+        # space ("044 V 71") or not ("044V71").
+        island_code = plate.replace(' ', '').upper()[-2:]
+
+        if not (v.owner_island or '').strip() and island_code in PLATE_ISLAND_CODES:
+            v.owner_island = PLATE_ISLAND_CODES[island_code]
+            islands_fixed += 1
+
+        stripped = plate.replace(' ', '')
+        if stripped != plate:
+            if stripped in existing_plates:
+                plate_conflicts.append(plate)
+            else:
+                existing_plates.discard(plate)
+                existing_plates.add(stripped)
+                v.license_plate = stripped
+                plates_fixed += 1
+
+    db.session.commit()
+    return jsonify({
+        'checked': len(all_vehicles),
+        'islands_fixed': islands_fixed,
+        'plates_fixed': plates_fixed,
+        'plate_conflicts': plate_conflicts[:20],
+        'plate_conflicts_count': len(plate_conflicts),
+    })
+
+
 @vehicle_bp.route('/lookup-vin', methods=['GET'])
 @login_required
 def lookup_vehicle_by_vin():
