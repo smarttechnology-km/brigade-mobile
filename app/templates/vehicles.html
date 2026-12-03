@@ -825,6 +825,16 @@
             </div>
 
             <div id="import-vehicles-result"></div>
+
+            <hr class="my-4">
+            <h6 class="small text-muted mb-2">Maintenance</h6>
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <button type="button" class="btn btn-outline-warning btn-sm" id="btn-fix-islands">
+                <i class="fas fa-wrench me-1"></i>Corriger îles et plaques
+              </button>
+              <span class="small text-muted">Île manquante déduite du code plaque (71 Anjouan / 72 Moheli / 73 Grande Comore) et retrait des espaces dans les plaques (ex: "044 V 71" → "044V71").</span>
+            </div>
+            <div id="fix-islands-result"></div>
           </div>
           {% endif %}
         </div>
