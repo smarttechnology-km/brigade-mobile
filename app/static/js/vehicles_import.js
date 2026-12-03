@@ -12,7 +12,51 @@ document.addEventListener('DOMContentLoaded', function () {
 
   const submitBtn = document.getElementById('btn-import-submit');
   if (submitBtn) submitBtn.addEventListener('click', submitVehicleImport);
+
+  const fixIslandsBtn = document.getElementById('btn-fix-islands');
+  if (fixIslandsBtn) fixIslandsBtn.addEventListener('click', submitFixMissingIslands);
 });
+
+function submitFixMissingIslands() {
+  const btn = document.getElementById('btn-fix-islands');
+  const resultEl = document.getElementById('fix-islands-result');
+  if (!confirm('Déduire l\'île manquante du code plaque (71/72/73) et retirer les espaces internes des plaques, pour tous les véhicules concernés ?')) return;
+
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Correction en cours...'; }
+  if (resultEl) resultEl.innerHTML = '';
+
+  fetch('/api/vehicles/fix-missing-islands', {
+    method: 'POST',
+    credentials: 'same-origin',
+  })
+    .then(resp => resp.json().then(body => ({ ok: resp.ok, body })))
+    .then(({ ok, body }) => {
+      if (!ok) throw body;
+      if (resultEl) {
+        let html = `<div class="alert alert-success small">
+          <i class="fas fa-check-circle me-1"></i><strong>${body.islands_fixed}</strong> île(s) complétée(s) et <strong>${body.plates_fixed}</strong> plaque(s) corrigée(s) (sur ${body.checked} véhicule(s) vérifié(s)).
+        </div>`;
+        if (body.plate_conflicts_count > 0) {
+          html += `<div class="alert alert-warning small">
+            <i class="fas fa-triangle-exclamation me-1"></i><strong>${body.plate_conflicts_count}</strong> plaque(s) non corrigée(s) — une plaque identique sans espace existe déjà`;
+          if (body.plate_conflicts && body.plate_conflicts.length) {
+            html += ` (ex: ${body.plate_conflicts.slice(0, 10).join(', ')}${body.plate_conflicts_count > 10 ? '…' : ''})`;
+          }
+          html += `</div>`;
+        }
+        resultEl.innerHTML = html;
+      }
+      if (typeof loadVehicles === 'function') loadVehicles();
+    })
+    .catch(err => {
+      if (resultEl) {
+        resultEl.innerHTML = `<div class="alert alert-danger small"><i class="fas fa-exclamation-triangle me-1"></i>${(err && err.error) || 'Échec de la correction.'}</div>`;
+      }
+    })
+    .finally(() => {
+      if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-wrench me-1"></i>Corriger îles et plaques'; }
+    });
+}
 
 function downloadImportTemplate() {
   const csv = IMPORT_TEMPLATE_HEADERS.join(',') + '\n';
