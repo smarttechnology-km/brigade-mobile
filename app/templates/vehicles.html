@@ -36,13 +36,15 @@
 
     <!-- Status tabs -->
     <ul class="nav nav-tabs mb-0" id="vehicle-status-tabs" role="tablist">
+      {% if current_user.role != 'judiciaire' %}
       <li class="nav-item" role="presentation">
         <button class="nav-link active" data-tab="all" type="button">
           Tous <span class="badge bg-secondary ms-1" id="tab-count-all">0</span>
         </button>
       </li>
+      {% endif %}
       <li class="nav-item" role="presentation">
-        <button class="nav-link" data-tab="active" type="button">
+        <button class="nav-link{{ ' active' if current_user.role == 'judiciaire' else '' }}" data-tab="active" type="button">
           <i class="fas fa-check-circle me-1 text-success"></i>Actif <span class="badge bg-success ms-1" id="tab-count-active">0</span>
         </button>
       </li>
