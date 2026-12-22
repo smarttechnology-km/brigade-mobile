@@ -14,8 +14,15 @@
   </div>
 
   <div class="card border-0 shadow-sm mb-3">
-    <div class="card-body">
+    <div class="card-body d-flex flex-wrap gap-3">
       <input type="text" id="ae-search" class="form-control" placeholder="Rechercher par nom..." style="max-width:360px;" oninput="aeRenderList()">
+      <select id="ae-island-filter" class="form-select" style="max-width:220px;" oninput="aeRenderList()"
+              {% if current_user.dgrtr_type == 'directeur_regional' %}disabled{% endif %}>
+        <option value="">Toutes les îles</option>
+        <option value="Grande Comore">Grande Comore</option>
+        <option value="Anjouan">Anjouan</option>
+        <option value="Moheli">Mohéli</option>
+      </select>
     </div>
   </div>
 
@@ -48,6 +55,10 @@
 var AE_CAN_DELETE = {{ (current_user.role == 'administrateur' or current_user.dgrtr_type == 'directeur_general') | tojson }};
 var aeAllSchools = [];
 
+{% if current_user.dgrtr_type == 'directeur_regional' and current_user.country %}
+document.getElementById('ae-island-filter').value = {{ current_user.country | tojson }};
+{% endif %}
+
 document.addEventListener('DOMContentLoaded', aeLoadList);
 
 function aeEsc(s) {
@@ -63,8 +74,12 @@ function aeLoadList() {
 
 function aeRenderList() {
   const q = (document.getElementById('ae-search').value || '').trim().toLowerCase();
+  const island = document.getElementById('ae-island-filter').value;
   const tbody = document.getElementById('ae-tbody');
-  const items = !q ? aeAllSchools : aeAllSchools.filter(a => (a.name || '').toLowerCase().includes(q));
+  const items = aeAllSchools.filter(a =>
+    (!q || (a.name || '').toLowerCase().includes(q)) &&
+    (!island || a.island === island)
+  );
 
   if (!items.length) {
     tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">Aucune auto-école trouvée.</td></tr>';
