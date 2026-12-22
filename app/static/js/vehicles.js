@@ -39,8 +39,8 @@ function _plateHtml(plate, island) {
     return plate;
 }
 
-// Active tab for status filtering
-var activeVehicleTab = 'all';
+// Active tab for status filtering — judiciaire has no "Tous" tab, so it starts on "Actif" instead.
+var activeVehicleTab = (window.currentUserRole === 'judiciaire') ? 'active' : 'all';
 
 window.generateLicensePlate = async function() {
     const btn = document.getElementById('btn-gen-plate');
