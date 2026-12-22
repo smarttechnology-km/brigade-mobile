@@ -300,6 +300,27 @@ def create_app():
 
         db.create_all()
 
+        # Indexes added after the tables already existed in production —
+        # `CREATE INDEX IF NOT EXISTS` is valid on both SQLite and Postgres, so
+        # this runs once regardless of engine instead of being duplicated in
+        # the dialect-specific blocks below. These back the most frequently
+        # polled endpoint in the app (/api/sidebar/pending-counts, every 90s
+        # per open session), which filters each of these tables by `status`.
+        try:
+            with db.engine.begin() as conn:
+                for stmt in [
+                    "CREATE INDEX IF NOT EXISTS ix_photo_submissions_status ON photo_submissions (status)",
+                    "CREATE INDEX IF NOT EXISTS ix_vehicle_transfers_status ON vehicle_transfers (status)",
+                    "CREATE INDEX IF NOT EXISTS ix_license_edit_requests_status ON license_edit_requests (status)",
+                    "CREATE INDEX IF NOT EXISTS ix_vehicle_edit_requests_status ON vehicle_edit_requests (status)",
+                    "CREATE INDEX IF NOT EXISTS ix_technical_inspections_status ON technical_inspections (status)",
+                    "CREATE INDEX IF NOT EXISTS ix_license_dossiers_status ON license_dossiers (status)",
+                ]:
+                    conn.execute(text(stmt))
+            logger.info("Ensured status-column indexes exist (sidebar pending-counts)")
+        except Exception as _idx_e:
+            logger.warning(f"Could not ensure status indexes: {_idx_e}")
+
         # SQLite compatibility guard:
         # `create_all()` does not alter existing tables, so older databases may
         # miss newly added columns (e.g. users.session_version).

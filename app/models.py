@@ -366,7 +366,7 @@ class VehicleEditRequest(db.Model):
     vehicle_id = db.Column(db.Integer, db.ForeignKey('vehicles.id'), nullable=False, index=True)
     proposed_changes = db.Column(db.Text, nullable=False)  # JSON: {field: new_value}
     old_values = db.Column(db.Text, nullable=False)        # JSON: {field: old_value} snapshot at request time
-    status = db.Column(db.String(20), nullable=False, default='pending')  # pending / approved / rejected
+    status = db.Column(db.String(20), nullable=False, default='pending', index=True)  # pending / approved / rejected
     requested_by = db.Column(db.String(100), nullable=False)
     requested_at = db.Column(db.DateTime, nullable=False, default=now_comoros)
     reviewed_by = db.Column(db.String(100), nullable=True)
@@ -431,7 +431,7 @@ class TechnicalInspection(db.Model):
     # physical/visual verification, selected by the judiciaire when filling the report.
     inspector_name = db.Column(db.String(150), nullable=True)
 
-    status = db.Column(db.String(20), nullable=False, default='pending')  # pending / approved / rejected
+    status = db.Column(db.String(20), nullable=False, default='pending', index=True)  # pending / approved / rejected
 
     inspected_by = db.Column(db.String(100), nullable=False)
     inspected_at = db.Column(db.DateTime, nullable=False, default=now_comoros)
@@ -1219,7 +1219,7 @@ class PhotoSubmission(db.Model):
     description = db.Column(db.Text, nullable=True)
     photo_filename = db.Column(db.String(255), nullable=False)
     photo_path = db.Column(db.String(500), nullable=False)
-    status = db.Column(db.String(20), default='pending')  # pending, approved, rejected, resolved
+    status = db.Column(db.String(20), default='pending', index=True)  # pending, approved, rejected, resolved
     submitted_at = db.Column(db.DateTime, nullable=False, default=now_comoros)
     reviewed_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)
     reviewed_at = db.Column(db.DateTime, nullable=True)
@@ -1306,7 +1306,7 @@ class VehicleTransfer(db.Model):
     transfer_type = db.Column(db.String(50), nullable=False)  # 'sale', 'gift', 'inheritance', 'other'
     reason = db.Column(db.Text, nullable=True)  # Details about the transfer reason
     identity_document_path = db.Column(db.String(255), nullable=True)  # Path to uploaded identity document (PDF or image)
-    status = db.Column(db.String(20), default='pending')  # 'pending', 'approved', 'rejected', 'completed'
+    status = db.Column(db.String(20), default='pending', index=True)  # 'pending', 'approved', 'rejected', 'completed'
     created_at = db.Column(db.DateTime, nullable=False, default=now_comoros)
     processed_at = db.Column(db.DateTime, nullable=True)
     processed_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)  # Admin who processed it
@@ -1844,7 +1844,7 @@ class LicenseEditRequest(db.Model):
     license_id = db.Column(db.Integer, db.ForeignKey('driver_licenses.id'), nullable=False, index=True)
     proposed_changes = db.Column(db.Text, nullable=False)  # JSON: {field: new_value}
     old_values = db.Column(db.Text, nullable=False)        # JSON: {field: old_value} snapshot at request time
-    status = db.Column(db.String(20), nullable=False, default='pending')  # pending / approved / rejected
+    status = db.Column(db.String(20), nullable=False, default='pending', index=True)  # pending / approved / rejected
     requested_by = db.Column(db.String(100), nullable=False)
     requested_at = db.Column(db.DateTime, nullable=False, default=now_comoros)
     reviewed_by = db.Column(db.String(100), nullable=True)
@@ -2977,7 +2977,7 @@ class LicenseDossier(db.Model):
 
     # État du workflow
     current_step = db.Column(db.Integer, nullable=False, default=0)
-    status       = db.Column(db.String(20), nullable=False, default='en_cours')  # en_cours | complet | rejete
+    status       = db.Column(db.String(20), nullable=False, default='en_cours', index=True)  # en_cours | complet | rejete
 
     # Rejet
     rejected_at     = db.Column(db.DateTime, nullable=True)

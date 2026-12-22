@@ -6268,6 +6268,12 @@ def list_auto_ecoles():
     user_country = getattr(current_user, 'country', None)
     if getattr(current_user, 'role', '') == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'directeur_regional' and user_country:
         query = query.filter(AutoEcole.island == user_country)
+    else:
+        # The global island filter in base.html (admin-only) injects ?country=
+        # into every /api/ fetch — this is what actually makes it apply here.
+        country_filter = (request.args.get('country') or '').strip()
+        if country_filter:
+            query = query.filter(AutoEcole.island == country_filter)
     items = query.order_by(AutoEcole.name.asc()).all()
     return jsonify([a.to_dict() for a in items])
 
