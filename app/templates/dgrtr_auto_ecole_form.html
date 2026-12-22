@@ -69,6 +69,9 @@
     <span class="ae-step-connector todo" data-step-connector="2"></span>
     <span class="ae-step-dot todo" data-step-dot="3">3</span>
     <span class="ae-step-label" data-step-label="3">Véhicules</span>
+    <span class="ae-step-connector todo" data-step-connector="3"></span>
+    <span class="ae-step-dot todo" data-step-dot="4">4</span>
+    <span class="ae-step-label" data-step-label="4">Documents</span>
   </div>
   {% endif %}
 
@@ -159,7 +162,7 @@
     {% endif %}
   </div>
 
-  <div class="ae-section-card mb-0" id="ae-step-3">
+  <div class="ae-section-card" id="ae-step-3">
     <div class="ae-section-head">
       <span class="ae-section-icon ae-icon-amber"><i class="fas fa-car"></i></span>
       <div>
@@ -181,13 +184,61 @@
     <div class="form-text mt-2">Les véhicules ajoutés ici seront enregistrés en même temps que l'auto-école, lors de la création.</div>
     <div class="d-flex align-items-center gap-2 mt-4">
       <button type="button" class="btn btn-outline-secondary" onclick="aeGoToStep(2)"><i class="fas fa-arrow-left me-2"></i>Précédent</button>
+      <button type="button" class="btn btn-primary" onclick="aeGoToStep(4)">Suivant<i class="fas fa-arrow-right ms-2"></i></button>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="ae-section-card mb-0" id="ae-step-4">
+    <div class="ae-section-head">
+      <span class="ae-section-icon ae-icon-purple"><i class="fas fa-file-image"></i></span>
+      <div>
+        <p class="ae-section-title">Documents</p>
+        <p class="ae-section-sub">Scans (image) de l'agrément, la patente, le contrat de bail, ou tout autre document.</p>
+      </div>
+    </div>
+
+    {% if not auto_ecole %}
+    <div class="alert alert-info small">
+      <i class="fas fa-circle-info me-1"></i>Enregistrez d'abord l'auto-école — vous pourrez ensuite ajouter des documents depuis sa fiche.
+    </div>
+    <div class="d-flex align-items-center gap-2 mt-4">
+      <button type="button" class="btn btn-outline-secondary" onclick="aeGoToStep(3)"><i class="fas fa-arrow-left me-2"></i>Précédent</button>
       <button type="button" class="btn btn-primary" onclick="aeSaveInfo()">
         <i class="fas fa-save me-2"></i>Créer l'auto-école
       </button>
       <span id="ae-form-error" class="text-danger small"></span>
     </div>
     {% else %}
-    <div class="d-flex align-items-center gap-2 mt-4">
+    <div class="row g-2 align-items-end mb-3">
+      <div class="col-md-3 ae-field">
+        <label>Type de document</label>
+        <select id="ae-doc-type" class="form-select" onchange="document.getElementById('ae-doc-label-wrap').classList.toggle('d-none', this.value !== 'autre')">
+          <option value="agrement">Agrément</option>
+          <option value="patente">Patente</option>
+          <option value="contrat_bail">Contrat de bail</option>
+          <option value="autre">Autre</option>
+        </select>
+      </div>
+      <div class="col-md-3 ae-field d-none" id="ae-doc-label-wrap">
+        <label>Préciser</label>
+        <input type="text" id="ae-doc-label" class="form-control" placeholder="Ex: Diplôme moniteur">
+      </div>
+      <div class="col-md-4 ae-field">
+        <label>Fichier (image)</label>
+        <input type="file" id="ae-doc-file" class="form-control" accept="image/jpeg,image/png,image/webp">
+      </div>
+      <div class="col-md-2">
+        <button type="button" class="btn btn-primary w-100" onclick="aeUploadDocument()" id="ae-doc-upload-btn">
+          <i class="fas fa-upload me-1"></i>Ajouter
+        </button>
+      </div>
+    </div>
+    <span id="ae-doc-error" class="text-danger small d-block mb-2"></span>
+
+    <div id="ae-documents-list" class="row g-3 mb-4"></div>
+
+    <div class="d-flex align-items-center gap-2">
       <button type="button" class="btn btn-primary" onclick="aeSaveInfo()">
         <i class="fas fa-save me-2"></i>Enregistrer les modifications
       </button>
@@ -211,20 +262,21 @@ var aePendingVehicules = {{ (auto_ecole_data.vehicules if auto_ecole_data else [
 var AE_CURRENT_STEP = 1;
 
 function aeUpdateStepper() {
-  for (var i = 1; i <= 3; i++) {
+  for (var i = 1; i <= 4; i++) {
     var dot = document.querySelector('[data-step-dot="' + i + '"]');
     var label = document.querySelector('[data-step-label="' + i + '"]');
     var cls = i < AE_CURRENT_STEP ? 'done' : (i === AE_CURRENT_STEP ? 'active' : 'todo');
     dot.className = 'ae-step-dot ' + cls;
     label.className = 'ae-step-label' + (cls === 'todo' ? '' : ' active');
   }
-  for (var j = 1; j <= 2; j++) {
+  for (var j = 1; j <= 3; j++) {
     var conn = document.querySelector('[data-step-connector="' + j + '"]');
     conn.className = 'ae-step-connector ' + (j < AE_CURRENT_STEP ? 'done' : 'todo');
   }
   document.getElementById('ae-step-1').classList.toggle('d-none', AE_CURRENT_STEP !== 1);
   document.getElementById('ae-step-2').classList.toggle('d-none', AE_CURRENT_STEP !== 2);
   document.getElementById('ae-step-3').classList.toggle('d-none', AE_CURRENT_STEP !== 3);
+  document.getElementById('ae-step-4').classList.toggle('d-none', AE_CURRENT_STEP !== 4);
 }
 
 function aeGoToStep(n) {
@@ -260,6 +312,90 @@ function aeRenderVehicules() {
   }).join('');
 }
 aeRenderVehicules();
+
+// ── Documents (modification uniquement) ──
+var aeDocuments = [];
+
+function aeLoadDocuments() {
+  if (!AE_IS_EDIT) return;
+  fetch('/api/auto-ecoles/' + AE_ID + '/documents', { credentials: 'same-origin' })
+    .then(function (r) { return r.json(); })
+    .then(function (docs) { aeDocuments = Array.isArray(docs) ? docs : []; aeRenderDocuments(); })
+    .catch(function () {
+      document.getElementById('ae-documents-list').innerHTML = '<div class="col-12 text-danger small">Erreur de chargement.</div>';
+    });
+}
+
+function aeRenderDocuments() {
+  var el = document.getElementById('ae-documents-list');
+  if (!el) return;
+  if (!aeDocuments.length) {
+    el.innerHTML = '<div class="col-12 text-muted small">Aucun document enregistré.</div>';
+    return;
+  }
+  el.innerHTML = aeDocuments.map(function (d) {
+    return '<div class="col-md-3 col-6">' +
+      '<div class="border rounded-3 overflow-hidden h-100">' +
+        '<a href="' + d.url + '" target="_blank" rel="noopener">' +
+          '<img src="' + d.url + '" class="w-100" style="height:120px;object-fit:cover;" alt="">' +
+        '</a>' +
+        '<div class="p-2">' +
+          '<div class="small fw-semibold">' + aeEsc(d.doc_type_label) + (d.label ? ' — ' + aeEsc(d.label) : '') + '</div>' +
+          '<div class="small text-muted">' + aeEsc(d.uploaded_at) + '</div>' +
+          '<button type="button" class="btn btn-sm btn-outline-danger w-100 mt-1" onclick="aeDeleteDocument(' + d.id + ')">' +
+            '<i class="fas fa-trash me-1"></i>Supprimer' +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function aeUploadDocument() {
+  var errEl = document.getElementById('ae-doc-error');
+  var btn = document.getElementById('ae-doc-upload-btn');
+  var fileInput = document.getElementById('ae-doc-file');
+  errEl.textContent = '';
+
+  var file = fileInput.files && fileInput.files[0];
+  if (!file) { errEl.textContent = 'Choisissez un fichier.'; return; }
+
+  var formData = new FormData();
+  formData.append('doc_type', document.getElementById('ae-doc-type').value);
+  formData.append('label', document.getElementById('ae-doc-label').value.trim());
+  formData.append('file', file);
+
+  btn.disabled = true;
+  fetch('/api/auto-ecoles/' + AE_ID + '/documents', {
+    method: 'POST',
+    credentials: 'same-origin',
+    body: formData,
+  })
+    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+    .then(function (res) {
+      if (!res.ok) { errEl.textContent = res.data.error || 'Erreur'; return; }
+      aeDocuments.unshift(res.data);
+      aeRenderDocuments();
+      fileInput.value = '';
+      document.getElementById('ae-doc-label').value = '';
+    })
+    .catch(function () { errEl.textContent = 'Erreur réseau.'; })
+    .finally(function () { btn.disabled = false; });
+}
+
+function aeDeleteDocument(docId) {
+  if (!confirm('Supprimer ce document ?')) return;
+  fetch('/api/auto-ecoles/' + AE_ID + '/documents/' + docId, { method: 'DELETE', credentials: 'same-origin' })
+    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+    .then(function (res) {
+      if (!res.ok) { alert(res.data.error || 'Erreur'); return; }
+      aeDocuments = aeDocuments.filter(function (d) { return d.id !== docId; });
+      aeRenderDocuments();
+    })
+    .catch(function () { alert('Erreur réseau.'); });
+}
+
+aeLoadDocuments();
 
 function aeAddVehicule() {
   var input = document.getElementById('ae-vehicule-plate');

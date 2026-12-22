@@ -569,7 +569,7 @@ function vtLoadWalkin() {
     return;
   }
   list.innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Recherche…</div>';
-  fetch(`/api/vehicles/query?q=${encodeURIComponent(q)}`, { credentials: 'same-origin' })
+  fetch(`/api/vehicles/query?q=${encodeURIComponent(q)}&exclude_pending=1`, { credentials: 'same-origin' })
     .then(r => r.ok ? r.json() : [])
     .then(vehicles => {
       if (!vehicles || !vehicles.length) {
