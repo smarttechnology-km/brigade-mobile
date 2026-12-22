@@ -446,6 +446,13 @@ class TechnicalInspection(db.Model):
     # later rate change never retroactively changes an already-issued attestation.
     duration_months = db.Column(db.Integer, nullable=True)
 
+    # True for a "Nouveau véhicule" inspection auto-created and pre-validated
+    # at registration (see _build_preapproved_technical_inspection) — no real
+    # judiciaire report/DR review happened. Kept out of the judiciaire/DR
+    # "Visite Technique" admin page and its print route; only SmartTech's own
+    # queue/print path ever shows or prints these.
+    auto_approved = db.Column(db.Boolean, nullable=False, default=False)
+
     # SmartTech must validate before the attestation print button is enabled.
     smarttech_print_validated = db.Column(db.Boolean, nullable=False, default=False)
     smarttech_validated_at = db.Column(db.DateTime, nullable=True)
@@ -508,6 +515,7 @@ class TechnicalInspection(db.Model):
             'expiry_date': self.expiry_date.strftime('%Y-%m-%d') if self.expiry_date else None,
             'expiry_date_display': self.expiry_date.strftime('%d/%m/%Y') if self.expiry_date else None,
             'is_expired': bool(self.expiry_date and self.expiry_date < now_comoros().date()),
+            'auto_approved': bool(self.auto_approved),
             'smarttech_print_validated': bool(self.smarttech_print_validated),
             'smarttech_validated_at': self.smarttech_validated_at.strftime('%d/%m/%Y %H:%M') if self.smarttech_validated_at else None,
             'smarttech_validated_by': self.smarttech_validated_by,
@@ -2656,6 +2664,44 @@ class AutoEcoleVehicule(db.Model):
             'id': self.id,
             'auto_ecole_id': self.auto_ecole_id,
             'license_plate': self.license_plate,
+        }
+
+
+AUTO_ECOLE_DOC_TYPES = [
+    ('agrement', 'Agrément'),
+    ('patente', 'Patente'),
+    ('contrat_bail', 'Contrat de bail'),
+    ('autre', 'Autre'),
+]
+
+
+class AutoEcoleDocument(db.Model):
+    """Document scanné (image) rattaché à une auto-école — agrément, patente,
+    contrat de bail, ou autre. Plusieurs documents possibles, y compris
+    plusieurs du même type (ex: renouvellement d'agrément)."""
+    __tablename__ = 'auto_ecole_documents'
+    id = db.Column(db.Integer, primary_key=True)
+    auto_ecole_id = db.Column(db.Integer, db.ForeignKey('auto_ecoles.id'), nullable=False, index=True)
+    doc_type = db.Column(db.String(30), nullable=False)
+    label = db.Column(db.String(150), nullable=True)  # texte libre, surtout utile pour 'autre'
+    filename = db.Column(db.String(255), nullable=False)
+    uploaded_at = db.Column(db.DateTime, nullable=False, default=now_comoros)
+    uploaded_by = db.Column(db.String(100), nullable=True)
+
+    auto_ecole = db.relationship('AutoEcole', backref=db.backref('documents', lazy='dynamic'))
+
+    def to_dict(self):
+        doc_type_labels = dict(AUTO_ECOLE_DOC_TYPES)
+        return {
+            'id': self.id,
+            'auto_ecole_id': self.auto_ecole_id,
+            'doc_type': self.doc_type,
+            'doc_type_label': doc_type_labels.get(self.doc_type, self.doc_type),
+            'label': self.label or '',
+            'filename': self.filename,
+            'url': _cloud_url(self.filename, 'auto_ecole_documents'),
+            'uploaded_at': self.uploaded_at.strftime('%d/%m/%Y %H:%M') if self.uploaded_at else '',
+            'uploaded_by': self.uploaded_by or '',
         }
 
 

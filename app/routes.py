@@ -2218,10 +2218,16 @@ def query_vehicles():
     # frontend, distinct from status=active/inactive/suspended — mirrors the
     # semantics the client used to apply itself after fetching everything.
     pending = request.args.get('pending', type=str)
+    exclude_pending = request.args.get('exclude_pending', type=str)
     if pending is not None and pending.lower() in ('1', 'true', 'yes'):
         query = query.filter(Vehicle.qr_pending_approval == True)
     elif status:
         query = query.filter(Vehicle.status == status)
+        query = query.filter(Vehicle.qr_pending_approval == False)
+    elif exclude_pending is not None and exclude_pending.lower() in ('1', 'true', 'yes'):
+        # Visite Technique's walk-in search: a vehicle still "En attente QR"
+        # hasn't been approved/activated yet, so it shouldn't be offered as a
+        # target to start an inspection on.
         query = query.filter(Vehicle.qr_pending_approval == False)
     if q:
         like = f"%{q}%"
@@ -2643,6 +2649,18 @@ def create_vehicle():
         except Exception as e:
             print(f'Warning: CarteGrise creation failed for vehicle {vehicle.id}: {e}')
 
+        # A brand-new vehicle ("Nouveau véhicule") doesn't need a real physical
+        # technical inspection yet — give it one already validated, using
+        # whatever's configured in Paramètres — Prix Visite Technique, so it
+        # shows up ready to print in SmartTech. A "Véhicule existant" (this
+        # branch is qr_pending_approval-only, so that case never reaches here)
+        # must go through the real inspection instead.
+        try:
+            db.session.add(_build_preapproved_technical_inspection(vehicle, getattr(current_user, 'username', '')))
+            db.session.commit()
+        except Exception as e:
+            print(f'Warning: pre-approved technical inspection creation failed for vehicle {vehicle.id}: {e}')
+
     if vehicle.owner_phone:
         _sync_vehicle_owner_link(vehicle)
 
@@ -2660,6 +2678,48 @@ def create_vehicle():
         print(f'Error logging vehicle creation: {e}')
 
     return jsonify({'message': 'Vehicle created successfully', 'vehicle': vehicle.to_dict()}), 201
+
+
+def _build_preapproved_technical_inspection(vehicle, actor):
+    """A brand-new vehicle ("Nouveau véhicule") has no real inspection report
+    behind it, but the business call is that a new vehicle doesn't need one
+    yet — so build a TechnicalInspection straight in the same end state a
+    normal one reaches after judiciaire report + DR approval + SmartTech
+    print-validation, using the duration configured in Paramètres — Prix
+    Visite Technique. No fee applies here (nobody actually pays for it), so
+    price_kmf stays 0 and paid_by/paid_at stay empty — payment_status is only
+    'paid' as the technical flag the print route gates on, not a real
+    transaction. Only the print step is left for SmartTech to do. Never used
+    for a 'véhicule existant' (bulk import or manual) — those must go through
+    a real inspection."""
+    from app.models import TechnicalInspection, TECHNICAL_INSPECTION_ITEMS
+    from app.mobile_pay import _resolve_technical_inspection_rate
+    from dateutil.relativedelta import relativedelta
+
+    now = now_comoros()
+    rate = _resolve_technical_inspection_rate(vehicle)
+    duration_months = rate.duration_months if rate else 12
+    checklist = {k: 'conforme' for k, _ in TECHNICAL_INSPECTION_ITEMS}
+
+    return TechnicalInspection(
+        vehicle_id=vehicle.id,
+        checklist=json.dumps(checklist),
+        observations="Visite technique considérée validée d'office — véhicule neuf, non requise à l'immatriculation. Aucun paiement associé.",
+        inspected_by=actor,
+        inspected_at=now,
+        status='approved',
+        auto_approved=True,
+        reviewed_by=actor,
+        reviewed_at=now,
+        issued_at=now,
+        expiry_date=now.date() + relativedelta(months=duration_months),
+        duration_months=duration_months,
+        payment_status='paid',
+        price_kmf=0,
+        smarttech_print_validated=True,
+        smarttech_validated_at=now,
+        smarttech_validated_by=actor,
+    )
 
 
 @vehicle_bp.route('/import', methods=['POST'])
@@ -5603,6 +5663,11 @@ def list_technical_inspections():
     else:
         return jsonify({'error': 'Accès refusé'}), 403
 
+    # Auto-validated "Nouveau véhicule" inspections never went through a real
+    # judiciaire/DR review — keep them out of this admin worklist entirely;
+    # only SmartTech's own queue/print path handles those.
+    query = query.filter(TechnicalInspection.auto_approved == False)
+
     status_filter = request.args.get('status')
     if status_filter:
         query = query.filter(TechnicalInspection.status == status_filter)
@@ -5765,6 +5830,9 @@ def visite_technique_print(insp_id):
     if not insp.smarttech_print_validated:
         abort(403)
     if insp.payment_status != 'paid':
+        abort(403)
+    if insp.auto_approved:
+        # Only SmartTech prints these (see visite_technique_print in smart_tech.py).
         abort(403)
     vehicle = insp.vehicle
     if current_user.role == 'judiciaire':

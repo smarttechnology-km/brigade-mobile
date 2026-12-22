@@ -537,6 +537,9 @@ def create_app():
                             if 'qr_renewal_amount' not in vt_insp_columns:
                                 conn.execute(text("ALTER TABLE technical_inspections ADD COLUMN qr_renewal_amount NUMERIC(10,2)"))
                                 logger.info("Added missing technical_inspections.qr_renewal_amount column")
+                            if 'auto_approved' not in vt_insp_columns:
+                                conn.execute(text("ALTER TABLE technical_inspections ADD COLUMN auto_approved BOOLEAN NOT NULL DEFAULT 0"))
+                                logger.info("Added missing technical_inspections.auto_approved column")
 
                         # Patch technical_inspection_drafts table (pre-report payment)
                         vt_draft_table_exists = conn.execute(
@@ -1190,6 +1193,7 @@ def create_app():
                         "ALTER TABLE technical_inspections ADD COLUMN IF NOT EXISTS attestation_printed_by VARCHAR(100)",
                         "ALTER TABLE technical_inspections ADD COLUMN IF NOT EXISTS qr_renewed_at TIMESTAMP",
                         "ALTER TABLE technical_inspections ADD COLUMN IF NOT EXISTS qr_renewal_amount NUMERIC(10,2)",
+                        "ALTER TABLE technical_inspections ADD COLUMN IF NOT EXISTS auto_approved BOOLEAN NOT NULL DEFAULT FALSE",
                         # technical_inspection_drafts
                         "ALTER TABLE technical_inspection_drafts ADD COLUMN IF NOT EXISTS payment_status VARCHAR(20) NOT NULL DEFAULT 'unpaid'",
                         "ALTER TABLE technical_inspection_drafts ADD COLUMN IF NOT EXISTS price_kmf NUMERIC(10,2)",

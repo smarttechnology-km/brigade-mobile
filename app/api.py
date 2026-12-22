@@ -6502,6 +6502,77 @@ def delete_auto_ecole_vehicule(auto_ecole_id, vehicule_id):
     return jsonify(ae.to_dict())
 
 
+@api_bp.route('/auto-ecoles/<int:auto_ecole_id>/documents', methods=['GET'])
+@login_required
+def list_auto_ecole_documents(auto_ecole_id):
+    if not _is_auto_ecole_manager():
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import AutoEcole, AutoEcoleDocument
+    ae = AutoEcole.query.get_or_404(auto_ecole_id)
+    docs = ae.documents.order_by(AutoEcoleDocument.uploaded_at.desc()).all()
+    return jsonify([d.to_dict() for d in docs])
+
+
+@api_bp.route('/auto-ecoles/<int:auto_ecole_id>/documents', methods=['POST'])
+@login_required
+def upload_auto_ecole_document(auto_ecole_id):
+    if not _is_auto_ecole_manager():
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import AutoEcole, AutoEcoleDocument, AUTO_ECOLE_DOC_TYPES
+
+    ae = AutoEcole.query.get_or_404(auto_ecole_id)
+    doc_type = (request.form.get('doc_type') or '').strip()
+    if doc_type not in dict(AUTO_ECOLE_DOC_TYPES):
+        return jsonify({'error': 'Type de document invalide.'}), 400
+    label = (request.form.get('label') or '').strip()
+
+    file = request.files.get('file')
+    if not file or not file.filename:
+        return jsonify({'error': 'Aucun fichier fourni.'}), 400
+    ext = os.path.splitext(secure_filename(file.filename))[1].lower()
+    if ext not in {'.jpg', '.jpeg', '.png', '.webp'}:
+        return jsonify({'error': 'Format image non autorisé (jpg, png, webp)'}), 400
+
+    resized, resize_error = _resize_exam_image(file)
+    if resize_error:
+        return jsonify({'error': resize_error}), 400
+
+    from app.cloudinary_utils import is_cloudinary_enabled, upload_file as cloud_upload
+    if is_cloudinary_enabled():
+        filename = cloud_upload(resized, 'auto_ecole_documents')
+    else:
+        upload_dir = os.path.join(current_app.config['UPLOAD_FOLDER'], 'auto_ecole_documents')
+        os.makedirs(upload_dir, exist_ok=True)
+        filename = f'{uuid.uuid4().hex}.jpg'
+        with open(os.path.join(upload_dir, filename), 'wb') as f:
+            f.write(resized.getvalue())
+
+    doc = AutoEcoleDocument(
+        auto_ecole_id=ae.id,
+        doc_type=doc_type,
+        label=label or None,
+        filename=filename,
+        uploaded_by=current_user.username,
+    )
+    db.session.add(doc)
+    db.session.commit()
+    return jsonify(doc.to_dict()), 201
+
+
+@api_bp.route('/auto-ecoles/<int:auto_ecole_id>/documents/<int:doc_id>', methods=['DELETE'])
+@login_required
+def delete_auto_ecole_document(auto_ecole_id, doc_id):
+    if not _is_auto_ecole_manager():
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import AutoEcoleDocument
+    doc = AutoEcoleDocument.query.filter_by(id=doc_id, auto_ecole_id=auto_ecole_id).first_or_404()
+    from app.cloudinary_utils import delete_file as cloud_delete
+    cloud_delete(doc.filename, local_folder='auto_ecole_documents')
+    db.session.delete(doc)
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
 # ─────────────────────────────────────────────
 #  DGRTR — Agences d'assurance (lecture seule)
 #  Les agences et leurs comptes sont gérés depuis Smart Tech ; DGRTR n'a ici
