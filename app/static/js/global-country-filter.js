@@ -19,7 +19,8 @@
             'report-country',           // reports
             'phones-country-filter',    // phones
             'usage-country-filter',     // phone_usage
-            'filter-country'            // photo_submissions
+            'filter-country',           // photo_submissions
+            'ae-island-filter'          // dgrtr_auto_ecoles
         ];
         
         pageFilters.forEach(id => {
