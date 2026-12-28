@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="container-fluid py-4">
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
+    <div>
+      <h2 class="mb-0"><i class="fas fa-car me-2"></i>Véhicules</h2>
+      <p class="text-muted mb-0">Véhicules utilisés pour la formation — doivent déjà exister dans le système.</p>
+    </div>
+    <div class="fw-bold" id="aev-count">—</div>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+      <div class="d-flex gap-2 align-items-start flex-wrap">
+        <div>
+          <input type="text" id="aev-plate" class="form-control text-uppercase" placeholder="Ex: 044V71" style="max-width:260px;" oninput="aevCheckPlate()" onkeydown="if(event.key==='Enter'){event.preventDefault();aevAdd();}">
+          <div id="aev-check-hint" class="small mt-1"></div>
+        </div>
+        <button type="button" class="btn btn-primary" onclick="aevAdd()"><i class="fas fa-plus me-2"></i>Ajouter</button>
+      </div>
+      <span id="aev-error" class="text-danger small d-block mt-2"></span>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Immatriculation</th>
+              <th>Marque / Modèle</th>
+              <th>Type</th>
+              <th>Propriétaire</th>
+              <th>Statut</th>
+              <th>Ajouté le</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="aev-tbody">
+            <tr><td colspan="7" class="text-center text-muted py-4">Chargement...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var AEV_ID = null;
+var aevCheckTimer = null;
+
+function aevEsc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function aevStatusBadge(status) {
+  if (status === 'active') return '<span class="badge bg-success">Actif</span>';
+  if (status === 'suspended') return '<span class="badge bg-warning text-dark">Suspendu</span>';
+  if (status === 'inactive') return '<span class="badge bg-secondary">Inactif</span>';
+  return '<span class="badge bg-secondary">—</span>';
+}
+
+function aevRender(vehicules) {
+  document.getElementById('aev-count').textContent = vehicules.length + ' véhicule' + (vehicules.length === 1 ? '' : 's');
+  const tbody = document.getElementById('aev-tbody');
+  if (!vehicules.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Aucun véhicule enregistré.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = vehicules.map(function (v) {
+    var makeModel = ((v.make || '') + ' ' + (v.model || '')).trim();
+    return '<tr>' +
+      '<td class="font-monospace fw-semibold">' + aevEsc(v.license_plate) + '</td>' +
+      '<td>' + (aevEsc(makeModel) || '—') + '</td>' +
+      '<td>' + (aevEsc(v.vehicle_type) || '—') + '</td>' +
+      '<td>' + (aevEsc(v.owner_name) || '—') + '</td>' +
+      '<td>' + aevStatusBadge(v.status) + '</td>' +
+      '<td class="small text-muted">' + aevEsc(v.created_at) + '</td>' +
+      '<td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger" onclick="aevRemove(' + v.id + ')"><i class="fas fa-trash"></i></button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function aevLoad() {
+  fetch('/api/auto-ecoles/me', { credentials: 'same-origin' })
+    .then(r => r.json())
+    .then(ae => { AEV_ID = ae.id; aevRender(ae.vehicules); })
+    .catch(() => { document.getElementById('aev-tbody').innerHTML = '<tr><td colspan="7" class="text-center text-danger py-4">Erreur de chargement.</td></tr>'; });
+}
+aevLoad();
+
+function aevCheckPlate() {
+  clearTimeout(aevCheckTimer);
+  const hintEl = document.getElementById('aev-check-hint');
+  const plate = document.getElementById('aev-plate').value.trim().toUpperCase();
+  if (!plate) { hintEl.innerHTML = ''; return; }
+  aevCheckTimer = setTimeout(function () {
+    fetch('/api/auto-ecoles/check-vehicle?plate=' + encodeURIComponent(plate), { credentials: 'same-origin' })
+      .then(r => r.json())
+      .then(data => {
+        hintEl.innerHTML = data.exists
+          ? '<span class="text-success"><i class="fas fa-circle-check me-1"></i>Trouvé — ' + aevEsc(data.owner_name || 'propriétaire inconnu') + '</span>'
+          : '<span class="text-danger"><i class="fas fa-circle-exclamation me-1"></i>Aucun véhicule avec cette immatriculation dans le système.</span>';
+      })
+      .catch(() => { hintEl.innerHTML = ''; });
+  }, 350);
+}
+
+function aevAdd() {
+  const input = document.getElementById('aev-plate');
+  const plate = input.value.trim().toUpperCase();
+  const errEl = document.getElementById('aev-error');
+  errEl.textContent = '';
+  if (!plate) { errEl.textContent = "L'immatriculation est requise."; return; }
+
+  fetch('/api/auto-ecoles/' + AEV_ID + '/vehicules', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ license_plate: plate }),
+  })
+    .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+    .then(res => {
+      if (!res.ok) { errEl.textContent = res.data.error || 'Erreur'; return; }
+      aevRender(res.data.vehicules);
+      input.value = '';
+      document.getElementById('aev-check-hint').innerHTML = '';
+    })
+    .catch(() => { errEl.textContent = 'Erreur réseau.'; });
+}
+
+function aevRemove(vehiculeId) {
+  if (!confirm('Retirer ce véhicule de la liste ?')) return;
+  fetch('/api/auto-ecoles/' + AEV_ID + '/vehicules/' + vehiculeId, { method: 'DELETE', credentials: 'same-origin' })
+    .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+    .then(res => { if (!res.ok) { alert(res.data.error || 'Erreur'); return; } aevRender(res.data.vehicules); })
+    .catch(() => alert('Erreur réseau.'));
+}
+</script>
+
+{% endblock %}

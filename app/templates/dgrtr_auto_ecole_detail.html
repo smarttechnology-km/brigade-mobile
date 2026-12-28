@@ -165,12 +165,19 @@
       </div>
     </div>
 
-    <!-- Véhicules -->
+    <!-- Véhicules & Compte -->
     <div class="col-lg-4">
-      <div class="card border-0 shadow-sm mb-3 h-100">
+      <div class="card border-0 shadow-sm mb-3">
         <div class="card-body">
           <h6 class="text-muted mb-3"><i class="fas fa-car me-2"></i>Véhicules</h6>
           <div id="aed-vehicules-list"></div>
+        </div>
+      </div>
+
+      <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+          <h6 class="text-muted mb-3"><i class="fas fa-key me-2"></i>Compte auto-école</h6>
+          <div id="aed-account-box">Chargement...</div>
         </div>
       </div>
     </div>
@@ -266,8 +273,105 @@ function aedLoadDossiers() {
     });
 }
 
+function aedRenderAccount() {
+  var box = document.getElementById('aed-account-box');
+  var acc = AE_DATA.account;
+
+  if (acc) {
+    box.innerHTML =
+      '<div class="mb-2"><span class="fw-semibold">' + aeEsc(acc.username) + '</span> ' +
+      (acc.is_active ? '<span class="badge bg-success">Actif</span>' : '<span class="badge bg-secondary">Désactivé</span>') + '</div>' +
+      '<div class="small text-muted mb-3">Créé le ' + aeEsc(acc.created_at) + '</div>' +
+      '<div class="mb-2">' +
+      '<label class="form-label small fw-semibold">Nouveau mot de passe (optionnel)</label>' +
+      '<input type="password" id="aed-acc-newpass" class="form-control form-control-sm" placeholder="Laisser vide pour ne pas changer">' +
+      '</div>' +
+      '<span id="aed-acc-error" class="text-danger small d-block mb-2"></span>' +
+      '<div class="d-flex gap-2">' +
+      '<button type="button" class="btn btn-sm btn-outline-primary" onclick="aedSaveAccount()">Enregistrer</button>' +
+      '<button type="button" class="btn btn-sm ' + (acc.is_active ? 'btn-outline-danger' : 'btn-outline-success') + '" onclick="aedToggleAccountActive(' + acc.is_active + ')">' +
+      (acc.is_active ? 'Désactiver' : 'Réactiver') + '</button>' +
+      '</div>';
+    return;
+  }
+
+  if (!AE_DATA.is_conforme) {
+    box.innerHTML = '<span class="text-muted small">L\'auto-école doit être conforme pour pouvoir créer un compte.</span>';
+    return;
+  }
+
+  box.innerHTML =
+    '<div class="mb-2">' +
+    '<label class="form-label small fw-semibold">Nom d\'utilisateur</label>' +
+    '<input type="text" id="aed-acc-username" class="form-control form-control-sm">' +
+    '</div>' +
+    '<div class="mb-2">' +
+    '<label class="form-label small fw-semibold">Mot de passe</label>' +
+    '<input type="password" id="aed-acc-password" class="form-control form-control-sm">' +
+    '</div>' +
+    '<span id="aed-acc-error" class="text-danger small d-block mb-2"></span>' +
+    '<button type="button" class="btn btn-sm btn-primary" onclick="aedCreateAccount()">Créer le compte</button>';
+}
+
+function aedCreateAccount() {
+  var username = document.getElementById('aed-acc-username').value.trim();
+  var password = document.getElementById('aed-acc-password').value;
+  var errEl = document.getElementById('aed-acc-error');
+  errEl.textContent = '';
+  fetch('/api/auto-ecoles/' + AE_ID + '/account', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ username: username, password: password }),
+  })
+    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+    .then(function (res) {
+      if (!res.ok) { errEl.textContent = res.data.error || 'Erreur'; return; }
+      AE_DATA.account = res.data;
+      aedRenderAccount();
+    })
+    .catch(function () { errEl.textContent = 'Erreur réseau.'; });
+}
+
+function aedSaveAccount() {
+  var newPassword = document.getElementById('aed-acc-newpass').value;
+  var errEl = document.getElementById('aed-acc-error');
+  errEl.textContent = '';
+  if (!newPassword) { return; }
+  fetch('/api/auto-ecoles/' + AE_ID + '/account', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ password: newPassword }),
+  })
+    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+    .then(function (res) {
+      if (!res.ok) { errEl.textContent = res.data.error || 'Erreur'; return; }
+      AE_DATA.account = res.data;
+      aedRenderAccount();
+    })
+    .catch(function () { errEl.textContent = 'Erreur réseau.'; });
+}
+
+function aedToggleAccountActive(currentlyActive) {
+  fetch('/api/auto-ecoles/' + AE_ID + '/account', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ is_active: !currentlyActive }),
+  })
+    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+    .then(function (res) {
+      if (!res.ok) { alert(res.data.error || 'Erreur'); return; }
+      AE_DATA.account = res.data;
+      aedRenderAccount();
+    })
+    .catch(function () { alert('Erreur réseau.'); });
+}
+
 document.getElementById('aed-stat-vehicules').textContent = (AE_DATA.vehicules || []).length;
 aedRenderVehicules();
+aedRenderAccount();
 aedLoadDossiers();
 </script>
 {% endblock %}

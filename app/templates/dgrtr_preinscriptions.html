@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="container-fluid py-4 px-4">
+  <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+      <h2 class="mb-0"><i class="fas fa-user-clock me-2"></i>Préinscriptions</h2>
+      <small class="text-muted">Candidats pré-inscrits par les auto-écoles, en attente de création du dossier réel.</small>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Auto-école</th>
+            <th>Candidat</th>
+            <th>NIN</th>
+            <th>Téléphone</th>
+            <th>Notes</th>
+            <th>Date</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="pi-tbody">
+          <tr><td colspan="7" class="text-center text-muted py-4">Chargement...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+function piEsc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function piLoad() {
+  fetch('/api/preinscriptions', { credentials: 'same-origin' })
+    .then(function (r) { return r.json(); })
+    .then(function (items) {
+      items = Array.isArray(items) ? items : [];
+      var tbody = document.getElementById('pi-tbody');
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Aucune préinscription en attente.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = items.map(function (p) {
+        return '<tr>' +
+          '<td>' + piEsc(p.auto_ecole_name) + '</td>' +
+          '<td class="fw-semibold">' + piEsc((p.prenom + ' ' + p.nom).trim()) + '</td>' +
+          '<td class="font-monospace small">' + (piEsc(p.nin) || '—') + '</td>' +
+          '<td>' + (piEsc(p.telephone) || '—') + '</td>' +
+          '<td class="small text-muted">' + (piEsc(p.notes) || '—') + '</td>' +
+          '<td class="small text-muted">' + piEsc(p.created_at) + '</td>' +
+          '<td class="text-end">' +
+          '<button type="button" class="btn btn-sm btn-success me-1" onclick="piProcess(' + p.id + ', \'processed\')">Traitée</button>' +
+          '<button type="button" class="btn btn-sm btn-outline-danger" onclick="piProcess(' + p.id + ', \'rejected\')">Rejeter</button>' +
+          '</td>' +
+          '</tr>';
+      }).join('');
+    })
+    .catch(function () {
+      document.getElementById('pi-tbody').innerHTML = '<tr><td colspan="7" class="text-center text-danger py-4">Erreur de chargement.</td></tr>';
+    });
+}
+
+function piProcess(id, status) {
+  var label = status === 'processed' ? 'marquer comme traitée (dossier créé à part)' : 'rejeter';
+  if (!confirm('Confirmer : ' + label + ' cette préinscription ?')) return;
+  fetch('/api/preinscriptions/' + id + '/process', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ status: status }),
+  })
+    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+    .then(function (res) {
+      if (!res.ok) { alert(res.data.error || 'Erreur'); return; }
+      piLoad();
+    })
+    .catch(function () { alert('Erreur réseau.'); });
+}
+
+piLoad();
+</script>
+
+{% endblock %}

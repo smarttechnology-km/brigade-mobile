@@ -24,6 +24,11 @@
               </div>
             </div>
             <div class="col-md-8">
+              {% if current_user.is_auto_ecole_account %}
+              <h5 class="mb-3">Détails de l'auto-école</h5>
+              <div id="ae-profile-info" class="row g-2 small text-muted mb-3">Chargement...</div>
+              <div class="form-text mb-3">Pour modifier le nom, l'agrément, l'île ou les coordonnées de l'auto-école, contactez le DGRTR.</div>
+              {% else %}
               <h5 class="mb-3">Détails du profil</h5>
               <form id="profile-form">
                 <div class="row g-3">
@@ -54,6 +59,7 @@
                   </div>
                 </div>
               </form>
+              {% endif %}
 
               <hr />
               <h5 class="mb-3">Changer le mot de passe</h5>
@@ -87,5 +93,8 @@
 {% endblock %}
 
 {% block extra_js %}
+<script>
+var PROFILE_IS_AUTO_ECOLE = {{ 'true' if current_user.is_auto_ecole_account else 'false' }};
+</script>
 <script src="{{ url_for('static', filename='js/profile.js') }}"></script>
 {% endblock %}

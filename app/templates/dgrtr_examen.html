@@ -36,6 +36,17 @@
 
   <div class="row g-3 mb-4" id="exam-status-row"></div>
 
+  <ul class="nav nav-tabs mb-3">
+    <li class="nav-item">
+      <button class="nav-link active" id="exam-tab-btn-all" onclick="examSwitchTab('all')">Toutes les questions</button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" id="exam-tab-btn-pending" onclick="examSwitchTab('pending')">
+        En attente de validation <span class="badge bg-warning text-dark ms-1" id="exam-pending-badge">0</span>
+      </button>
+    </li>
+  </ul>
+
   <div class="card border-0 shadow-sm">
     <div class="card-body pb-0 d-flex align-items-center justify-content-between flex-wrap gap-2">
       <h6 class="text-muted mb-0"><i class="fas fa-list-ul me-2"></i>Banque de questions</h6>
@@ -49,11 +60,12 @@
               <th>Question</th>
               <th>Bonne réponse</th>
               <th>Statut</th>
+              <th>Soumis par</th>
               <th class="text-end">Actions</th>
             </tr>
           </thead>
           <tbody id="exam-q-tbody">
-            <tr><td colspan="5" class="text-center text-muted py-4">Chargement...</td></tr>
+            <tr><td colspan="6" class="text-center text-muted py-4">Chargement...</td></tr>
           </tbody>
         </table>
       </div>
@@ -208,6 +220,15 @@
 var EXAM_CAN_MANAGE_SETTINGS = {{ (current_user.role == 'administrateur' or current_user.dgrtr_type == 'directeur_general') | tojson }};
 var examQuestions = [];
 var examQPage = 1;
+var examActiveTab = 'all';
+
+function examSwitchTab(tab) {
+  examActiveTab = tab;
+  examQPage = 1;
+  document.getElementById('exam-tab-btn-all').classList.toggle('active', tab === 'all');
+  document.getElementById('exam-tab-btn-pending').classList.toggle('active', tab === 'pending');
+  renderExamQuestions();
+}
 var EXAM_Q_PER_PAGE = 20;
 var examSettings = null;
 var examImageFile = null;
@@ -389,41 +410,55 @@ function loadExamQuestions() {
     .then(function (items) {
       examQuestions = Array.isArray(items) ? items : [];
       examQPage = 1;
+      document.getElementById('exam-pending-badge').textContent = examQuestions.filter(function (q) { return q.pending_auto_ecole_review; }).length;
       renderExamQuestions();
     })
     .catch(function () {
-      document.getElementById('exam-q-tbody').innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">Erreur de chargement.</td></tr>';
+      document.getElementById('exam-q-tbody').innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">Erreur de chargement.</td></tr>';
     });
 }
 
 function renderExamQuestions() {
-  var activeCount = examQuestions.filter(function (q) { return q.is_active; }).length;
+  var filtered = examActiveTab === 'pending'
+    ? examQuestions.filter(function (q) { return q.pending_auto_ecole_review; })
+    : examQuestions;
+
+  var activeCount = filtered.filter(function (q) { return q.is_active; }).length;
   document.getElementById('exam-q-count').textContent =
-    examQuestions.length + ' question' + (examQuestions.length === 1 ? '' : 's') +
+    filtered.length + ' question' + (filtered.length === 1 ? '' : 's') +
     ' (' + activeCount + ' active' + (activeCount === 1 ? '' : 's') + ')';
 
   var tbody = document.getElementById('exam-q-tbody');
-  if (!examQuestions.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Aucune question enregistrée.</td></tr>';
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">' + (examActiveTab === 'pending' ? 'Aucune question en attente de validation.' : 'Aucune question enregistrée.') + '</td></tr>';
     document.getElementById('exam-q-pagination').style.display = 'none';
     return;
   }
 
-  var pages = Math.max(1, Math.ceil(examQuestions.length / EXAM_Q_PER_PAGE));
+  var pages = Math.max(1, Math.ceil(filtered.length / EXAM_Q_PER_PAGE));
   if (examQPage > pages) examQPage = pages;
   var startIdx = (examQPage - 1) * EXAM_Q_PER_PAGE;
-  var pageItems = examQuestions.slice(startIdx, startIdx + EXAM_Q_PER_PAGE);
+  var pageItems = filtered.slice(startIdx, startIdx + EXAM_Q_PER_PAGE);
 
   tbody.innerHTML = pageItems.map(function (q) {
     var thumb = q.image_url ? '<img src="' + q.image_url + '" class="exam-q-thumb">' : '<span class="text-muted"><i class="fas fa-image"></i></span>';
     var correctText = q['option_' + q.correct_option] || '';
     var correctImgUrl = q['option_' + q.correct_option + '_image_url'];
     var correctThumb = correctImgUrl ? '<img src="' + correctImgUrl + '" class="exam-q-thumb ms-2">' : '';
+    var pendingReview = !!q.pending_auto_ecole_review;
+    var statusBadge = pendingReview
+      ? '<span class="badge bg-warning text-dark">En attente de validation</span>'
+      : (q.is_active ? '<span class="badge bg-success">Active</span>' : '<span class="badge bg-secondary">Inactive</span>');
+    var autoEcoleName = q.updated_by_auto_ecole_name || q.created_by_auto_ecole_name || '';
+    var submittedCell = autoEcoleName
+      ? '<span class="small"><i class="fas fa-graduation-cap text-muted me-1"></i>' + examEsc(autoEcoleName) + '</span>'
+      : '<span class="small text-muted"><i class="fas fa-user-tie me-1"></i>' + examEsc(q.updated_by || q.created_by || 'DGRTR') + '</span>';
     return '<tr>' +
       '<td>' + thumb + '</td>' +
       '<td style="max-width:420px;">' + examEsc(q.question_text) + '</td>' +
       '<td><span class="badge bg-success">' + q.correct_option.toUpperCase() + '</span> ' + examEsc(correctText) + correctThumb + '</td>' +
-      '<td>' + (q.is_active ? '<span class="badge bg-success">Active</span>' : '<span class="badge bg-secondary">Inactive</span>') + '</td>' +
+      '<td>' + statusBadge + '</td>' +
+      '<td>' + submittedCell + '</td>' +
       '<td class="text-end">' +
         '<button class="btn btn-sm btn-outline-secondary" onclick="openQuestionModal(' + q.id + ')" title="Modifier"><i class="fas fa-edit"></i></button> ' +
         '<button class="btn btn-sm ' + (q.is_active ? 'btn-outline-warning' : 'btn-outline-success') + '" onclick="toggleExamQuestion(' + q.id + ')" title="' + (q.is_active ? 'Désactiver' : 'Activer') + '"><i class="fas fa-' + (q.is_active ? 'pause' : 'play') + '"></i></button> ' +
@@ -432,7 +467,7 @@ function renderExamQuestions() {
       '</tr>';
   }).join('');
 
-  renderExamQPagination(examQuestions.length, pages, startIdx);
+  renderExamQPagination(filtered.length, pages, startIdx);
 }
 
 function goToExamQPage(p) {
