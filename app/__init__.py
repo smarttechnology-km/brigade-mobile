@@ -982,6 +982,10 @@ def create_app():
                                 'option_b_image': "ALTER TABLE exam_questions ADD COLUMN option_b_image VARCHAR(255)",
                                 'option_c_image': "ALTER TABLE exam_questions ADD COLUMN option_c_image VARCHAR(255)",
                                 'option_d_image': "ALTER TABLE exam_questions ADD COLUMN option_d_image VARCHAR(255)",
+                                'updated_at': "ALTER TABLE exam_questions ADD COLUMN updated_at DATETIME",
+                                'updated_by': "ALTER TABLE exam_questions ADD COLUMN updated_by VARCHAR(100)",
+                                'created_by_auto_ecole_id': "ALTER TABLE exam_questions ADD COLUMN created_by_auto_ecole_id INTEGER REFERENCES auto_ecoles(id)",
+                                'updated_by_auto_ecole_id': "ALTER TABLE exam_questions ADD COLUMN updated_by_auto_ecole_id INTEGER REFERENCES auto_ecoles(id)",
                             }
                             for col, sql in eq_col_defs.items():
                                 if col not in eq_cols:
@@ -1345,6 +1349,10 @@ def create_app():
                         "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS option_b_image VARCHAR(255)",
                         "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS option_c_image VARCHAR(255)",
                         "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS option_d_image VARCHAR(255)",
+                        "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP",
+                        "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS updated_by VARCHAR(100)",
+                        "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS created_by_auto_ecole_id INTEGER REFERENCES auto_ecoles(id)",
+                        "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS updated_by_auto_ecole_id INTEGER REFERENCES auto_ecoles(id)",
                         # exam_attempts
                         "ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS paused_at TIMESTAMP",
                         # carte_grise_setting

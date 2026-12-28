@@ -1,6 +1,6 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_user, logout_user, login_required, current_user
-from app.models import User, InsuranceAccount
+from app.models import User, InsuranceAccount, AutoEcoleAccount
 from app import db, login_manager, limiter
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
@@ -8,7 +8,7 @@ auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
 
 @login_manager.user_loader
 def load_user(user_id):
-    """Load user from ID - supports both User and InsuranceAccount"""
+    """Load user from ID - supports User, InsuranceAccount and AutoEcoleAccount"""
     # New format: "user:<id>" or "insurance:<id>" to avoid table ID collisions.
     if isinstance(user_id, str) and ':' in user_id:
         account_type, raw_id = user_id.split(':', 1)
@@ -23,6 +23,8 @@ def load_user(user_id):
         if account_type == 'smarttech':
             from app.models import SmartTechAccount
             return SmartTechAccount.query.get(account_id)
+        if account_type == 'autoecole':
+            return AutoEcoleAccount.query.get(account_id)
         return None
 
     # Backward compatibility for old sessions that stored only numeric IDs.
@@ -44,6 +46,8 @@ def login():
         # Redirect to appropriate dashboard based on user type
         if isinstance(current_user, InsuranceAccount):
             return redirect(url_for('main.insurance_dashboard'))
+        if isinstance(current_user, AutoEcoleAccount):
+            return redirect(url_for('main.auto_ecole_dashboard'))
         if getattr(current_user, 'role', None) == 'mobile_money_agent':
             from app.routes import mm_agent_landing_url
             return redirect(mm_agent_landing_url(current_user))
@@ -61,7 +65,14 @@ def login():
             login_user(insurance_account)
             next_page = request.args.get('next')
             return redirect(next_page or url_for('main.insurance_dashboard'))
-        
+
+        # Then try as an auto-école account
+        auto_ecole_account = AutoEcoleAccount.query.filter_by(username=username).first()
+        if auto_ecole_account and auto_ecole_account.is_active and auto_ecole_account.check_password(password):
+            login_user(auto_ecole_account)
+            next_page = request.args.get('next')
+            return redirect(next_page or url_for('main.auto_ecole_dashboard'))
+
         # Then try as regular user
         user = User.query.filter_by(username=username).first()
         if user and user.check_password(password):

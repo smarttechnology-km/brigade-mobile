@@ -2689,6 +2689,18 @@ def api_sidebar_pending_counts():
     else:
         license_add_count = 0
 
+    if is_dt or is_dg:
+        from app.models import ExamQuestion
+        exam_count = ExamQuestion.query.filter(
+            ExamQuestion.is_active.is_(False),
+            db.or_(
+                ExamQuestion.created_by_auto_ecole_id.isnot(None),
+                ExamQuestion.updated_by_auto_ecole_id.isnot(None),
+            ),
+        ).count()
+    else:
+        exam_count = 0
+
     return jsonify({
         'photo': photo_count,
         'ver': ver_count,
@@ -2697,6 +2709,7 @@ def api_sidebar_pending_counts():
         'vt': vt_count,
         'lp': lp_count,
         'license_add': license_add_count,
+        'exam': exam_count,
     })
 
 
@@ -4816,6 +4829,12 @@ def _is_license_employe():
     return getattr(current_user, 'role', '') == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'employe'
 
 
+def _is_grande_comore_license_employe():
+    """Les employés DGRTR de Grande Comore voient les demandes de modification
+    de permis de toutes les îles, pas seulement les leurs."""
+    return _is_license_employe() and getattr(current_user, 'country', None) == 'Grande Comore'
+
+
 def _is_license_reviewer():
     return getattr(current_user, 'is_admin', False) or (getattr(current_user, 'role', '') == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) in ('directeur_technique', 'directeur_general'))
 
@@ -4876,10 +4895,10 @@ def create_license_edit_request(license_id):
 def list_license_edit_requests():
     from app.models import LicenseEditRequest
 
-    if _is_license_employe():
-        query = LicenseEditRequest.query.filter_by(requested_by=current_user.username)
-    elif _is_license_reviewer():
+    if _is_grande_comore_license_employe() or _is_license_reviewer():
         query = LicenseEditRequest.query
+    elif _is_license_employe():
+        query = LicenseEditRequest.query.filter_by(requested_by=current_user.username)
     else:
         return jsonify({'error': 'Accès refusé'}), 403
 
@@ -4896,10 +4915,10 @@ def list_license_edit_requests():
 def count_pending_license_edit_requests():
     from app.models import LicenseEditRequest
 
-    if _is_license_employe():
-        query = LicenseEditRequest.query.filter_by(requested_by=current_user.username, status='pending')
-    elif _is_license_reviewer():
+    if _is_grande_comore_license_employe() or _is_license_reviewer():
         query = LicenseEditRequest.query.filter_by(status='pending')
+    elif _is_license_employe():
+        query = LicenseEditRequest.query.filter_by(requested_by=current_user.username, status='pending')
     else:
         return jsonify({'pending_count': 0})
 
@@ -6204,10 +6223,20 @@ def list_dgrtr_users():
 # ─────────────────────────────────────────────
 
 def _is_auto_ecole_manager():
-    return current_user.role == 'administrateur' or (
+    return getattr(current_user, 'role', None) == 'administrateur' or (
         getattr(current_user, 'role', '') == 'dgrtr'
         and getattr(current_user, 'dgrtr_type', None) in ('directeur_general', 'directeur_technique', 'directeur_regional')
     )
+
+
+def _can_manage_auto_ecole(auto_ecole_id):
+    """DGRTR staff can manage any auto-école; an AutoEcoleAccount can only
+    manage its own (vehicules, documents, candidats...) — never another one's,
+    and never the core identity/conformité fields (that stays DGRTR-only)."""
+    from app.models import AutoEcoleAccount
+    if isinstance(current_user, AutoEcoleAccount):
+        return current_user.is_active and current_user.auto_ecole_id == auto_ecole_id
+    return _is_auto_ecole_manager()
 
 
 @api_bp.route('/auto-ecoles/check-vehicle', methods=['GET'])
@@ -6215,7 +6244,8 @@ def _is_auto_ecole_manager():
 def check_vehicle_for_auto_ecole():
     """Vérifie qu'une immatriculation existe bien dans le système, avant de
     l'ajouter à la liste des véhicules d'une auto-école."""
-    if not _is_auto_ecole_manager():
+    from app.models import AutoEcoleAccount
+    if not (_is_auto_ecole_manager() or isinstance(current_user, AutoEcoleAccount)):
         return jsonify({'error': 'Accès refusé'}), 403
     plate = (request.args.get('plate') or '').strip()
     if not plate:
@@ -6257,8 +6287,11 @@ def _fetch_photo_bytes(stored_value, local_folder):
 @login_required
 def list_auto_ecoles():
     """Liste des auto-écoles — un directeur_regional ne voit que celles de son île,
-    DT/DG/admin voient toutes les îles."""
-    if not _is_auto_ecole_manager():
+    DT/DG/admin voient toutes les îles. Un employé DGRTR y a aussi accès en lecture
+    seule (sans droits de gestion) : il en a besoin pour choisir l'auto-école lors
+    de la création d'un nouveau dossier de permis."""
+    is_employe = getattr(current_user, 'role', '') == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'employe'
+    if not (_is_auto_ecole_manager() or is_employe):
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import AutoEcole
     query = AutoEcole.query
@@ -6281,7 +6314,7 @@ def list_auto_ecoles():
 @api_bp.route('/auto-ecoles/<int:auto_ecole_id>', methods=['GET'])
 @login_required
 def get_auto_ecole(auto_ecole_id):
-    if not _is_auto_ecole_manager():
+    if not _can_manage_auto_ecole(auto_ecole_id):
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import AutoEcole
     ae = AutoEcole.query.get_or_404(auto_ecole_id)
@@ -6293,7 +6326,7 @@ def get_auto_ecole(auto_ecole_id):
 def list_auto_ecole_dossiers(auto_ecole_id):
     """Liste légère des candidats (dossiers 'nouveau permis') rattachés à une auto-école,
     pour la page de détail."""
-    if not _is_auto_ecole_manager():
+    if not _can_manage_auto_ecole(auto_ecole_id):
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import AutoEcole, LicenseDossier
     ae = AutoEcole.query.get_or_404(auto_ecole_id)
@@ -6477,7 +6510,7 @@ def delete_auto_ecole(auto_ecole_id):
 @api_bp.route('/auto-ecoles/<int:auto_ecole_id>/vehicules', methods=['POST'])
 @login_required
 def add_auto_ecole_vehicule(auto_ecole_id):
-    if not _is_auto_ecole_manager():
+    if not _can_manage_auto_ecole(auto_ecole_id):
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import AutoEcole, AutoEcoleVehicule
     ae = AutoEcole.query.get_or_404(auto_ecole_id)
@@ -6498,7 +6531,7 @@ def add_auto_ecole_vehicule(auto_ecole_id):
 @api_bp.route('/auto-ecoles/<int:auto_ecole_id>/vehicules/<int:vehicule_id>', methods=['DELETE'])
 @login_required
 def delete_auto_ecole_vehicule(auto_ecole_id, vehicule_id):
-    if not _is_auto_ecole_manager():
+    if not _can_manage_auto_ecole(auto_ecole_id):
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import AutoEcole, AutoEcoleVehicule
     ae = AutoEcole.query.get_or_404(auto_ecole_id)
@@ -6511,7 +6544,7 @@ def delete_auto_ecole_vehicule(auto_ecole_id, vehicule_id):
 @api_bp.route('/auto-ecoles/<int:auto_ecole_id>/documents', methods=['GET'])
 @login_required
 def list_auto_ecole_documents(auto_ecole_id):
-    if not _is_auto_ecole_manager():
+    if not _can_manage_auto_ecole(auto_ecole_id):
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import AutoEcole, AutoEcoleDocument
     ae = AutoEcole.query.get_or_404(auto_ecole_id)
@@ -6522,7 +6555,7 @@ def list_auto_ecole_documents(auto_ecole_id):
 @api_bp.route('/auto-ecoles/<int:auto_ecole_id>/documents', methods=['POST'])
 @login_required
 def upload_auto_ecole_document(auto_ecole_id):
-    if not _is_auto_ecole_manager():
+    if not _can_manage_auto_ecole(auto_ecole_id):
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import AutoEcole, AutoEcoleDocument, AUTO_ECOLE_DOC_TYPES
 
@@ -6568,7 +6601,7 @@ def upload_auto_ecole_document(auto_ecole_id):
 @api_bp.route('/auto-ecoles/<int:auto_ecole_id>/documents/<int:doc_id>', methods=['DELETE'])
 @login_required
 def delete_auto_ecole_document(auto_ecole_id, doc_id):
-    if not _is_auto_ecole_manager():
+    if not _can_manage_auto_ecole(auto_ecole_id):
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import AutoEcoleDocument
     doc = AutoEcoleDocument.query.filter_by(id=doc_id, auto_ecole_id=auto_ecole_id).first_or_404()
@@ -6577,6 +6610,190 @@ def delete_auto_ecole_document(auto_ecole_id, doc_id):
     db.session.delete(doc)
     db.session.commit()
     return jsonify({'ok': True})
+
+
+@api_bp.route('/auto-ecoles/<int:auto_ecole_id>/account', methods=['POST'])
+@login_required
+def create_auto_ecole_account(auto_ecole_id):
+    """Crée les identifiants de connexion d'une auto-école — seulement possible
+    si elle est conforme (voir AutoEcole.is_conforme)."""
+    if not _is_auto_ecole_manager():
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import AutoEcole, AutoEcoleAccount
+
+    ae = AutoEcole.query.get_or_404(auto_ecole_id)
+    if not ae.is_conforme:
+        return jsonify({'error': "L'auto-école doit être conforme pour avoir un compte."}), 400
+    if ae.account:
+        return jsonify({'error': 'Cette auto-école a déjà un compte.'}), 400
+
+    data = request.get_json() or {}
+    username = (data.get('username') or '').strip()
+    password = (data.get('password') or '').strip()
+    if not username or not password:
+        return jsonify({'error': "Nom d'utilisateur et mot de passe requis."}), 400
+    if len(password) < 6:
+        return jsonify({'error': 'Le mot de passe doit faire au moins 6 caractères.'}), 400
+    if AutoEcoleAccount.query.filter_by(username=username).first():
+        return jsonify({'error': "Ce nom d'utilisateur est déjà pris."}), 400
+
+    account = AutoEcoleAccount(auto_ecole_id=ae.id, username=username, created_by=current_user.username)
+    account.set_password(password)
+    db.session.add(account)
+    db.session.commit()
+    return jsonify(account.to_dict()), 201
+
+
+@api_bp.route('/auto-ecoles/<int:auto_ecole_id>/account', methods=['PUT'])
+@login_required
+def update_auto_ecole_account(auto_ecole_id):
+    """Réinitialiser le mot de passe et/ou activer/désactiver le compte."""
+    if not _is_auto_ecole_manager():
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import AutoEcole
+
+    ae = AutoEcole.query.get_or_404(auto_ecole_id)
+    if not ae.account:
+        return jsonify({'error': "Cette auto-école n'a pas de compte."}), 404
+
+    data = request.get_json() or {}
+    if 'password' in data and (data.get('password') or '').strip():
+        password = data['password'].strip()
+        if len(password) < 6:
+            return jsonify({'error': 'Le mot de passe doit faire au moins 6 caractères.'}), 400
+        ae.account.set_password(password)
+    if 'is_active' in data:
+        ae.account.is_active = bool(data['is_active'])
+
+    db.session.commit()
+    return jsonify(ae.account.to_dict())
+
+
+@api_bp.route('/auto-ecoles/me', methods=['GET'])
+@login_required
+def get_own_auto_ecole():
+    """L'auto-école connectée consulte sa propre fiche — pour son dashboard."""
+    from app.models import AutoEcoleAccount
+    if not isinstance(current_user, AutoEcoleAccount):
+        return jsonify({'error': 'Accès refusé'}), 403
+    return jsonify(current_user.auto_ecole.to_dict())
+
+
+@api_bp.route('/auto-ecoles/me/password', methods=['PUT'])
+@login_required
+def change_own_auto_ecole_password():
+    """Self-service password change — requires the current password, unlike
+    the admin reset above."""
+    from app.models import AutoEcoleAccount
+    if not isinstance(current_user, AutoEcoleAccount):
+        return jsonify({'error': 'Accès refusé'}), 403
+
+    data = request.get_json() or {}
+    current_password = (data.get('current_password') or '').strip()
+    new_password = (data.get('new_password') or '').strip()
+    if not current_user.check_password(current_password):
+        return jsonify({'error': 'Mot de passe actuel incorrect.'}), 400
+    if len(new_password) < 6:
+        return jsonify({'error': 'Le nouveau mot de passe doit faire au moins 6 caractères.'}), 400
+
+    current_user.set_password(new_password)
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
+@api_bp.route('/auto-ecoles/<int:auto_ecole_id>/preinscriptions', methods=['GET'])
+@login_required
+def list_auto_ecole_preinscriptions(auto_ecole_id):
+    if not _can_manage_auto_ecole(auto_ecole_id):
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import AutoEcolePreinscription
+    items = (AutoEcolePreinscription.query.filter_by(auto_ecole_id=auto_ecole_id)
+             .order_by(AutoEcolePreinscription.created_at.desc()).all())
+    return jsonify([p.to_dict() for p in items])
+
+
+@api_bp.route('/auto-ecoles/<int:auto_ecole_id>/preinscriptions', methods=['POST'])
+@login_required
+def create_auto_ecole_preinscription(auto_ecole_id):
+    """Pré-inscription d'un candidat — juste les infos de base. Ne crée PAS de
+    LicenseDossier : le DGRTR garde la main sur la création du vrai dossier et
+    la vérification physique des documents (voir process_preinscription)."""
+    if not _can_manage_auto_ecole(auto_ecole_id):
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import AutoEcole, AutoEcolePreinscription
+
+    AutoEcole.query.get_or_404(auto_ecole_id)
+    data = request.get_json() or {}
+    nom = (data.get('nom') or '').strip()
+    if not nom:
+        return jsonify({'error': 'Le nom du candidat est requis.'}), 400
+
+    p = AutoEcolePreinscription(
+        auto_ecole_id=auto_ecole_id,
+        nom=nom,
+        prenom=(data.get('prenom') or '').strip() or None,
+        nin=(data.get('nin') or '').strip() or None,
+        telephone=(data.get('telephone') or '').strip() or None,
+        notes=(data.get('notes') or '').strip() or None,
+    )
+    db.session.add(p)
+    db.session.commit()
+    return jsonify(p.to_dict()), 201
+
+
+@api_bp.route('/auto-ecoles/<int:auto_ecole_id>/preinscriptions/<int:preinscription_id>', methods=['DELETE'])
+@login_required
+def delete_auto_ecole_preinscription(auto_ecole_id, preinscription_id):
+    if not _can_manage_auto_ecole(auto_ecole_id):
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import AutoEcolePreinscription
+    p = AutoEcolePreinscription.query.filter_by(id=preinscription_id, auto_ecole_id=auto_ecole_id).first_or_404()
+    if p.status != 'pending':
+        return jsonify({'error': 'Cette pré-inscription a déjà été traitée.'}), 400
+    db.session.delete(p)
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
+@api_bp.route('/preinscriptions', methods=['GET'])
+@login_required
+def list_all_preinscriptions():
+    """Vue DGRTR : toutes les pré-inscriptions en attente, toutes auto-écoles
+    confondues (filtrées par île pour un directeur_regional, comme ailleurs)."""
+    if not _is_auto_ecole_manager():
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import AutoEcolePreinscription, AutoEcole
+
+    query = AutoEcolePreinscription.query.filter_by(status='pending')
+    if getattr(current_user, 'role', '') == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'directeur_regional' and current_user.country:
+        query = query.join(AutoEcole, AutoEcolePreinscription.auto_ecole_id == AutoEcole.id).filter(AutoEcole.island == current_user.country)
+    items = query.order_by(AutoEcolePreinscription.created_at.asc()).all()
+    return jsonify([p.to_dict() for p in items])
+
+
+@api_bp.route('/preinscriptions/<int:preinscription_id>/process', methods=['POST'])
+@login_required
+def process_preinscription(preinscription_id):
+    """Le DGRTR marque une pré-inscription comme traitée (dossier réel créé à
+    la main ailleurs) ou rejetée — ceci ne crée pas le LicenseDossier lui-même."""
+    if not _is_auto_ecole_manager():
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import AutoEcolePreinscription
+
+    p = AutoEcolePreinscription.query.get_or_404(preinscription_id)
+    data = request.get_json() or {}
+    new_status = (data.get('status') or '').strip()
+    if new_status not in ('processed', 'rejected'):
+        return jsonify({'error': "Statut invalide ('processed' ou 'rejected')."}), 400
+
+    p.status = new_status
+    p.processed_at = now_comoros()
+    p.processed_by = current_user.username
+    dossier_id = data.get('dossier_id')
+    if dossier_id:
+        p.resulting_dossier_id = int(dossier_id)
+    db.session.commit()
+    return jsonify(p.to_dict())
 
 
 # ─────────────────────────────────────────────
@@ -6682,11 +6899,18 @@ def dgrtr_get_insurance_detail(insurance_id):
 #  Accessible uniquement au DG et au DT.
 # ─────────────────────────────────────────────
 
-def _can_manage_exam():
-    return current_user.role == 'administrateur' or (
+def _is_dgrtr_exam_manager():
+    return getattr(current_user, 'role', None) == 'administrateur' or (
         getattr(current_user, 'role', '') == 'dgrtr'
         and getattr(current_user, 'dgrtr_type', None) in ('directeur_general', 'directeur_technique', 'employe')
     )
+
+
+def _can_manage_exam():
+    from app.models import AutoEcoleAccount
+    if isinstance(current_user, AutoEcoleAccount):
+        return current_user.is_active and bool(current_user.auto_ecole and current_user.auto_ecole.is_conforme)
+    return _is_dgrtr_exam_manager()
 
 
 def _can_manage_exam_settings():
@@ -6785,7 +7009,7 @@ def _process_exam_image(file_key, remove_key, current_filename):
 def create_exam_question():
     if not _can_manage_exam():
         return jsonify({'error': 'Accès refusé'}), 403
-    from app.models import ExamQuestion
+    from app.models import ExamQuestion, AutoEcoleAccount
     errors, fields = _validate_exam_question_payload(request.form)
     if errors:
         return jsonify({'error': ' '.join(errors)}), 400
@@ -6803,12 +7027,18 @@ def create_exam_question():
             return jsonify({'error': error}), 400
         image_fields[key] = filename
 
+    is_auto_ecole = isinstance(current_user, AutoEcoleAccount)
     q = ExamQuestion(
         question_text=fields['question_text'],
         option_a=fields['option_a'], option_b=fields['option_b'],
         option_c=fields['option_c'], option_d=fields['option_d'],
         correct_option=fields['correct_option'],
-        created_by=current_user.username,
+        # A question submitted by an auto-école starts inactive — a DG/DT must
+        # review and activate it (toggle-active) before it's live in the
+        # official bank. DG/DT-created questions are unaffected (live as before).
+        is_active=(not is_auto_ecole),
+        created_by=(current_user.auto_ecole.name if is_auto_ecole else current_user.username),
+        created_by_auto_ecole_id=(current_user.auto_ecole_id if is_auto_ecole else None),
         **image_fields,
     )
     db.session.add(q)
@@ -6821,7 +7051,7 @@ def create_exam_question():
 def update_exam_question(question_id):
     if not _can_manage_exam():
         return jsonify({'error': 'Accès refusé'}), 403
-    from app.models import ExamQuestion
+    from app.models import ExamQuestion, AutoEcoleAccount
     q = ExamQuestion.query.get_or_404(question_id)
     errors, fields = _validate_exam_question_payload(request.form)
     if errors:
@@ -6845,6 +7075,20 @@ def update_exam_question(question_id):
     q.option_c = fields['option_c']
     q.option_d = fields['option_d']
     q.correct_option = fields['correct_option']
+    q.updated_at = now_comoros()
+
+    is_auto_ecole = isinstance(current_user, AutoEcoleAccount)
+    if is_auto_ecole:
+        # Any edit by an auto-école — even to an already-live, DG/DT-authored
+        # question — pulls it back out of the official bank pending review,
+        # so a modified question is never silently live without a human check.
+        q.is_active = False
+        q.updated_by = current_user.auto_ecole.name
+        q.updated_by_auto_ecole_id = current_user.auto_ecole_id
+    else:
+        q.updated_by = current_user.username
+        q.updated_by_auto_ecole_id = None
+
     db.session.commit()
     return jsonify(q.to_dict(include_correct=True))
 
@@ -6852,11 +7096,16 @@ def update_exam_question(question_id):
 @api_bp.route('/exam/questions/<int:question_id>/toggle-active', methods=['POST'])
 @login_required
 def toggle_exam_question_active(question_id):
-    if not _can_manage_exam():
+    # Activating/deactivating is the actual moderation approval step — stays
+    # DG/DT/admin-only, never the auto-école that submitted the question.
+    if not _is_dgrtr_exam_manager():
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import ExamQuestion
     q = ExamQuestion.query.get_or_404(question_id)
     q.is_active = not q.is_active
+    q.updated_at = now_comoros()
+    q.updated_by = current_user.username
+    q.updated_by_auto_ecole_id = None
     db.session.commit()
     return jsonify(q.to_dict(include_correct=True))
 
@@ -6864,7 +7113,7 @@ def toggle_exam_question_active(question_id):
 @api_bp.route('/exam/questions/<int:question_id>', methods=['DELETE'])
 @login_required
 def delete_exam_question(question_id):
-    if not _can_manage_exam():
+    if not _is_dgrtr_exam_manager():
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import ExamQuestion
     q = ExamQuestion.query.get_or_404(question_id)
@@ -6886,7 +7135,7 @@ def import_exam_questions_csv():
     Colonnes attendues : question_text, option_a, option_b, option_c, option_d,
     correct_option (a/b/c/d). Tout-ou-rien : si une ligne est invalide, rien n'est
     importé — les doublons (énoncé déjà existant) sont simplement ignorés."""
-    if not _can_manage_exam():
+    if not _is_dgrtr_exam_manager():
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import ExamQuestion
     file = request.files.get('file')
@@ -6961,7 +7210,7 @@ def import_exam_questions_csv():
 @api_bp.route('/exam/settings', methods=['GET'])
 @login_required
 def get_exam_settings():
-    if not _can_manage_exam():
+    if not _is_dgrtr_exam_manager():
         return jsonify({'error': 'Accès refusé'}), 403
     from app.models import ExamSetting
     return jsonify(ExamSetting.get().to_dict())

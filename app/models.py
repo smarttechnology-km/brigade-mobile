@@ -2645,6 +2645,88 @@ class AutoEcole(db.Model):
             'candidats_avec_permis': len(completed),
             'vehicules': [v.to_dict() for v in vehicules],
             'vehicules_count': len(vehicules),
+            'account': self.account.to_dict() if self.account else None,
+        }
+
+
+class AutoEcoleAccount(db.Model, UserMixin):
+    """Identifiants de connexion propres à une auto-école — même logique que
+    InsuranceAccount pour Insurance. Ne peut être créé que si l'auto-école est
+    conforme (voir create_auto_ecole_account)."""
+    __tablename__ = 'auto_ecole_accounts'
+    id = db.Column(db.Integer, primary_key=True)
+    auto_ecole_id = db.Column(db.Integer, db.ForeignKey('auto_ecoles.id'), nullable=False, unique=True, index=True)
+    username = db.Column(db.String(80), unique=True, nullable=False)
+    password_hash = db.Column(db.String(128), nullable=False)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=now_comoros)
+    created_by = db.Column(db.String(100), nullable=True)
+
+    auto_ecole = db.relationship('AutoEcole', backref=db.backref('account', uselist=False))
+
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password):
+        return check_password_hash(self.password_hash, password)
+
+    def get_id(self):
+        """Return a typed session ID to avoid collisions with regular users."""
+        return f'autoecole:{self.id}'
+
+    def __repr__(self):
+        return f'<AutoEcoleAccount {self.username}>'
+
+    @property
+    def is_auto_ecole_account(self):
+        return True
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'auto_ecole_id': self.auto_ecole_id,
+            'username': self.username,
+            'is_active': self.is_active,
+            'created_at': self.created_at.strftime('%d/%m/%Y') if self.created_at else '',
+        }
+
+
+class AutoEcolePreinscription(db.Model):
+    """Pré-inscription d'un candidat par une auto-école — juste les infos de
+    base. Le DGRTR reste seul responsable de créer le vrai LicenseDossier et
+    de vérifier physiquement les documents ; ceci n'est qu'une liste d'attente
+    que le DGRTR consulte pour gagner du temps de saisie."""
+    __tablename__ = 'auto_ecole_preinscriptions'
+    id = db.Column(db.Integer, primary_key=True)
+    auto_ecole_id = db.Column(db.Integer, db.ForeignKey('auto_ecoles.id'), nullable=False, index=True)
+    nom = db.Column(db.String(100), nullable=False)
+    prenom = db.Column(db.String(100), nullable=True)
+    nin = db.Column(db.String(50), nullable=True)
+    telephone = db.Column(db.String(30), nullable=True)
+    notes = db.Column(db.Text, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default='pending', index=True)  # pending | processed | rejected
+    created_at = db.Column(db.DateTime, nullable=False, default=now_comoros)
+    processed_at = db.Column(db.DateTime, nullable=True)
+    processed_by = db.Column(db.String(100), nullable=True)
+    resulting_dossier_id = db.Column(db.Integer, db.ForeignKey('license_dossiers.id'), nullable=True)
+
+    auto_ecole = db.relationship('AutoEcole', backref=db.backref('preinscriptions', lazy='dynamic'))
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'auto_ecole_id': self.auto_ecole_id,
+            'auto_ecole_name': self.auto_ecole.name if self.auto_ecole else '',
+            'nom': self.nom,
+            'prenom': self.prenom or '',
+            'nin': self.nin or '',
+            'telephone': self.telephone or '',
+            'notes': self.notes or '',
+            'status': self.status,
+            'created_at': self.created_at.strftime('%d/%m/%Y %H:%M') if self.created_at else '',
+            'processed_at': self.processed_at.strftime('%d/%m/%Y %H:%M') if self.processed_at else '',
+            'processed_by': self.processed_by or '',
+            'resulting_dossier_id': self.resulting_dossier_id,
         }
 
 
@@ -2660,10 +2742,17 @@ class AutoEcoleVehicule(db.Model):
     auto_ecole = db.relationship('AutoEcole', backref=db.backref('vehicules', lazy='dynamic'))
 
     def to_dict(self):
+        v = Vehicle.query.filter(Vehicle.license_plate.ilike(self.license_plate)).first()
         return {
             'id': self.id,
             'auto_ecole_id': self.auto_ecole_id,
             'license_plate': self.license_plate,
+            'created_at': self.created_at.strftime('%d/%m/%Y') if self.created_at else '',
+            'owner_name': (v.owner_name or '') if v else '',
+            'make': (v.make or '') if v else '',
+            'model': (v.model or '') if v else '',
+            'vehicle_type': (v.vehicle_type or '') if v else '',
+            'status': (v.status or '') if v else '',
         }
 
 
@@ -2724,6 +2813,17 @@ class ExamQuestion(db.Model):
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, nullable=False, default=now_comoros)
     created_by = db.Column(db.String(100), nullable=True)
+    updated_at = db.Column(db.DateTime, nullable=True)
+    updated_by = db.Column(db.String(100), nullable=True)
+    # Set when an auto-école account created/last-edited this question — the
+    # question is forced back to is_active=False until a DG/DT reviews it (see
+    # create_exam_question_as_auto_ecole / update_exam_question_as_auto_ecole),
+    # keeping the official bank shared but auditable and moderated.
+    created_by_auto_ecole_id = db.Column(db.Integer, db.ForeignKey('auto_ecoles.id'), nullable=True)
+    updated_by_auto_ecole_id = db.Column(db.Integer, db.ForeignKey('auto_ecoles.id'), nullable=True)
+
+    created_by_auto_ecole = db.relationship('AutoEcole', foreign_keys=[created_by_auto_ecole_id])
+    updated_by_auto_ecole = db.relationship('AutoEcole', foreign_keys=[updated_by_auto_ecole_id])
 
     def to_dict(self, include_correct=False):
         data = {
@@ -2742,6 +2842,13 @@ class ExamQuestion(db.Model):
             'is_active': self.is_active,
             'created_at': self.created_at.strftime('%d/%m/%Y') if self.created_at else '',
             'created_by': self.created_by or '',
+            'updated_at': self.updated_at.strftime('%d/%m/%Y %H:%M') if self.updated_at else '',
+            'updated_by': self.updated_by or '',
+            'created_by_auto_ecole_id': self.created_by_auto_ecole_id,
+            'created_by_auto_ecole_name': self.created_by_auto_ecole.name if self.created_by_auto_ecole else '',
+            'updated_by_auto_ecole_id': self.updated_by_auto_ecole_id,
+            'updated_by_auto_ecole_name': self.updated_by_auto_ecole.name if self.updated_by_auto_ecole else '',
+            'pending_auto_ecole_review': bool(not self.is_active and (self.created_by_auto_ecole_id or self.updated_by_auto_ecole_id)),
         }
         if include_correct:
             data['correct_option'] = self.correct_option

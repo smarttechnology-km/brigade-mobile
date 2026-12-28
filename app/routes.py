@@ -930,12 +930,55 @@ def insurance_dashboard():
     if not isinstance(current_user, InsuranceAccount):
         current_app.logger.warning(f"Non-insurance account tried to access dashboard: {current_user.__class__.__name__} ID={current_user.id}")
         abort(403)
-    
+
     if not current_user.is_active:
         current_app.logger.warning(f"Inactive insurance account tried to access dashboard: {current_user.username}")
         abort(403)
-    
+
     return render_template('insurance_dashboard.html')
+
+
+def _require_auto_ecole_account():
+    from app.models import AutoEcoleAccount
+    if not isinstance(current_user, AutoEcoleAccount):
+        abort(403)
+    if not current_user.is_active:
+        abort(403)
+
+
+@main_bp.route('/auto-ecole-dashboard')
+@login_required
+def auto_ecole_dashboard():
+    _require_auto_ecole_account()
+    return render_template('auto_ecole_dashboard.html')
+
+
+@main_bp.route('/auto-ecole/candidats')
+@login_required
+def auto_ecole_candidats_page():
+    _require_auto_ecole_account()
+    return render_template('auto_ecole_candidats.html')
+
+
+@main_bp.route('/auto-ecole/vehicules')
+@login_required
+def auto_ecole_vehicules_page():
+    _require_auto_ecole_account()
+    return render_template('auto_ecole_vehicules.html')
+
+
+@main_bp.route('/auto-ecole/documents')
+@login_required
+def auto_ecole_documents_page():
+    _require_auto_ecole_account()
+    return render_template('auto_ecole_documents.html')
+
+
+@main_bp.route('/auto-ecole/examen')
+@login_required
+def auto_ecole_examen_page():
+    _require_auto_ecole_account()
+    return render_template('auto_ecole_examen.html')
 
 
 @main_bp.route('/insurance-sigva')
@@ -1646,6 +1689,14 @@ def dgrtr_auto_ecole_detail(auto_ecole_id):
     from app.models import AutoEcole
     ae = AutoEcole.query.get_or_404(auto_ecole_id)
     return render_template('dgrtr_auto_ecole_detail.html', auto_ecole=ae, auto_ecole_data=ae.to_dict())
+
+
+@main_bp.route('/dgrtr/preinscriptions')
+@roles_required('administrateur', 'dgrtr')
+def dgrtr_preinscriptions():
+    if current_user.role == 'dgrtr':
+        abort(403)
+    return render_template('dgrtr_preinscriptions.html')
 
 
 @main_bp.route('/dgrtr/auto-ecoles/<int:auto_ecole_id>/modifier')
@@ -6678,12 +6729,16 @@ def insurance_attestation_print(vehicle_id):
 @roles_required('administrateur', 'dgrtr')
 def dgrtr_insurances_page():
     """Vue d'ensemble, pour DGRTR, des agences d'assurance gérées par Smart Tech."""
+    if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'employe':
+        abort(403)
     return render_template('dgrtr_assurances.html')
 
 
 @main_bp.route('/dgrtr/assurances/<int:insurance_id>')
 @roles_required('administrateur', 'dgrtr')
 def dgrtr_insurance_detail_page(insurance_id):
+    if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'employe':
+        abort(403)
     ins = Insurance.query.get_or_404(insurance_id)
     if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'directeur_regional' and current_user.country:
         if ins.island and ins.island != current_user.country:
@@ -6697,6 +6752,8 @@ def dgrtr_insurance_vehicle_attestation(insurance_id, vehicle_id):
     """Aperçu, côté DGRTR, de l'attestation d'un véhicule pour une agence donnée
     — même rendu que insurance_attestation_print, mais l'agence vient de l'URL
     plutôt que de current_user, puisque le visiteur n'est pas ce compte."""
+    if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'employe':
+        abort(403)
     ins = Insurance.query.get_or_404(insurance_id)
     if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) == 'directeur_regional' and current_user.country:
         if ins.island and ins.island != current_user.country:
