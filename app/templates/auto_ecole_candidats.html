@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+.aec-stat-card {
+  background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
+  padding: 16px 20px; height: 100%;
+}
+.aec-stat-card .aec-stat-num { font-size: 24px; font-weight: 800; color: #0f172a; }
+.aec-stat-card .aec-stat-lbl { font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: .06em; }
+</style>
+
+<div class="container-fluid py-4">
+  <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+      <h2 class="mb-0"><i class="fas fa-user-graduate me-2"></i>Candidats</h2>
+      <p class="text-muted mb-0">Pré-inscrivez vos candidats et suivez l'avancement de leur dossier chez le DGRTR.</p>
+    </div>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#aecAddModal">
+      <i class="fas fa-plus me-2"></i>Pré-inscrire un candidat
+    </button>
+  </div>
+
+  <!-- Stats -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="aec-stat-card">
+        <div class="aec-stat-num text-warning" id="aec-stat-pending">—</div>
+        <div class="aec-stat-lbl">Préinscriptions en attente</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="aec-stat-card">
+        <div class="aec-stat-num" id="aec-stat-dossiers">—</div>
+        <div class="aec-stat-lbl">Dossiers suivis</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="aec-stat-card">
+        <div class="aec-stat-num text-info" id="aec-stat-taux">—</div>
+        <div class="aec-stat-lbl">Taux de réussite (examen)</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="aec-stat-card">
+        <div class="aec-stat-num text-success" id="aec-stat-permis">—</div>
+        <div class="aec-stat-lbl">Permis obtenus</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <ul class="nav nav-tabs mb-3" id="aecTabs">
+    <li class="nav-item">
+      <button class="nav-link active" id="aec-tab-btn-preinscriptions" onclick="aecSwitchTab('preinscriptions')">Préinscriptions</button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" id="aec-tab-btn-dossiers" onclick="aecSwitchTab('dossiers')">Suivi des dossiers</button>
+    </li>
+  </ul>
+
+  <input type="text" id="aec-search" class="form-control mb-3" style="max-width:320px;" placeholder="Rechercher un candidat...">
+
+  <!-- Préinscriptions tab -->
+  <div class="card border-0 shadow-sm" id="aec-tab-preinscriptions">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Nom</th>
+              <th>NIN</th>
+              <th>Téléphone</th>
+              <th>Statut</th>
+              <th>Date</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="aec-tbody">
+            <tr><td colspan="6" class="text-center text-muted py-4">Chargement...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dossiers tab -->
+  <div class="card border-0 shadow-sm" id="aec-tab-dossiers" style="display:none;">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>N° dossier</th>
+              <th>Candidat</th>
+              <th>Examen</th>
+              <th>Statut dossier</th>
+              <th>N° permis</th>
+              <th>Date dossier</th>
+              <th>Permis obtenu le</th>
+            </tr>
+          </thead>
+          <tbody id="aec-dossiers-tbody">
+            <tr><td colspan="7" class="text-center text-muted py-4">Chargement...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal fade" id="aecAddModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Pré-inscrire un candidat</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Nom</label>
+          <input type="text" id="aec-nom" class="form-control">
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Prénom</label>
+          <input type="text" id="aec-prenom" class="form-control">
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">NIN</label>
+          <input type="text" id="aec-nin" class="form-control">
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Téléphone</label>
+          <input type="text" id="aec-telephone" class="form-control">
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Notes</label>
+          <textarea id="aec-notes" class="form-control" rows="2"></textarea>
+        </div>
+        <span id="aec-error" class="text-danger small"></span>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-primary" onclick="aecSubmit()">Pré-inscrire</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var AEC_AUTO_ECOLE_ID = null;
+var aecItems = [];
+var aecDossiers = [];
+var aecActiveTab = 'preinscriptions';
+
+function aecEsc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function aecSwitchTab(tab) {
+  aecActiveTab = tab;
+  document.getElementById('aec-tab-btn-preinscriptions').classList.toggle('active', tab === 'preinscriptions');
+  document.getElementById('aec-tab-btn-dossiers').classList.toggle('active', tab === 'dossiers');
+  document.getElementById('aec-tab-preinscriptions').style.display = tab === 'preinscriptions' ? '' : 'none';
+  document.getElementById('aec-tab-dossiers').style.display = tab === 'dossiers' ? '' : 'none';
+  document.getElementById('aec-search').placeholder = tab === 'preinscriptions'
+    ? 'Rechercher une préinscription...' : 'Rechercher un dossier...';
+  aecFilterAndRender();
+}
+
+function aecStatusBadge(status) {
+  if (status === 'processed') return '<span class="badge bg-success">Dossier créé</span>';
+  if (status === 'rejected') return '<span class="badge bg-danger">Rejetée</span>';
+  return '<span class="badge bg-warning text-dark">En attente</span>';
+}
+
+function aecDossierStatusBadge(status) {
+  if (status === 'complet') return '<span class="badge bg-success">Permis obtenu</span>';
+  if (status === 'rejete') return '<span class="badge bg-danger">Rejeté</span>';
+  return '<span class="badge bg-info text-dark">En cours</span>';
+}
+
+function aecExamBadge(d) {
+  if (d.exam_passed) {
+    var a = d.exam_last_attempt;
+    return '<span class="badge bg-success">Réussi</span>' + (a ? ' <span class="small text-muted">' + a.score + '/' + a.total_questions + '</span>' : '');
+  }
+  if (d.exam_last_attempt) {
+    var a2 = d.exam_last_attempt;
+    return '<span class="badge bg-danger">Échoué</span> <span class="small text-muted">' + a2.score + '/' + a2.total_questions + '</span>';
+  }
+  return '<span class="badge bg-secondary">Non passé</span>';
+}
+
+function aecFilterAndRender() {
+  var q = document.getElementById('aec-search').value.trim().toLowerCase();
+
+  if (aecActiveTab === 'preinscriptions') {
+    var filtered = !q ? aecItems : aecItems.filter(function (p) {
+      return ((p.nom || '') + ' ' + (p.prenom || '')).toLowerCase().indexOf(q) !== -1;
+    });
+    var tbody = document.getElementById('aec-tbody');
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">' + (aecItems.length ? 'Aucun résultat.' : 'Aucun candidat pré-inscrit.') + '</td></tr>';
+      return;
+    }
+    tbody.innerHTML = filtered.map(function (p) {
+      return '<tr>' +
+        '<td class="fw-semibold">' + aecEsc(p.nom) + ' ' + aecEsc(p.prenom) + '</td>' +
+        '<td class="font-monospace small">' + (aecEsc(p.nin) || '—') + '</td>' +
+        '<td>' + (aecEsc(p.telephone) || '—') + '</td>' +
+        '<td>' + aecStatusBadge(p.status) + '</td>' +
+        '<td class="small text-muted">' + aecEsc(p.created_at) + '</td>' +
+        '<td class="text-end">' +
+        (p.status === 'pending' ? '<button class="btn btn-sm btn-outline-danger" onclick="aecDelete(' + p.id + ')"><i class="fas fa-trash"></i></button>' : '') +
+        '</td>' +
+        '</tr>';
+    }).join('');
+    return;
+  }
+
+  var filteredD = !q ? aecDossiers : aecDossiers.filter(function (d) {
+    return ((d.nom || '') + ' ' + (d.prenom || '')).toLowerCase().indexOf(q) !== -1;
+  });
+  var dtbody = document.getElementById('aec-dossiers-tbody');
+  if (!filteredD.length) {
+    dtbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">' + (aecDossiers.length ? 'Aucun résultat.' : 'Aucun dossier rattaché pour le moment.') + '</td></tr>';
+    return;
+  }
+  dtbody.innerHTML = filteredD.map(function (d) {
+    return '<tr>' +
+      '<td class="font-monospace small">' + (aecEsc(d.dossier_number) || '—') + '</td>' +
+      '<td class="fw-semibold">' + (aecEsc((d.prenom + ' ' + d.nom).trim()) || '—') + '</td>' +
+      '<td>' + aecExamBadge(d) + '</td>' +
+      '<td>' + aecDossierStatusBadge(d.status) + '</td>' +
+      '<td class="font-monospace small">' + (aecEsc(d.license_number) || '—') + '</td>' +
+      '<td class="small text-muted">' + (aecEsc(d.created_at) || '—') + '</td>' +
+      '<td class="small text-muted">' + (aecEsc(d.completed_at) || '—') + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+function aecLoad() {
+  fetch('/api/auto-ecoles/me', { credentials: 'same-origin' })
+    .then(r => r.json())
+    .then(ae => {
+      AEC_AUTO_ECOLE_ID = ae.id;
+      return Promise.all([
+        fetch('/api/auto-ecoles/' + ae.id + '/preinscriptions', { credentials: 'same-origin' }).then(r => r.json()),
+        fetch('/api/auto-ecoles/' + ae.id + '/dossiers', { credentials: 'same-origin' }).then(r => r.json()),
+      ]);
+    })
+    .then(([preinscriptions, dossiers]) => {
+      aecItems = Array.isArray(preinscriptions) ? preinscriptions : [];
+      aecDossiers = Array.isArray(dossiers) ? dossiers : [];
+
+      document.getElementById('aec-stat-pending').textContent = aecItems.filter(p => p.status === 'pending').length;
+      document.getElementById('aec-stat-dossiers').textContent = aecDossiers.length;
+      var completed = aecDossiers.filter(d => d.status === 'complet').length;
+      document.getElementById('aec-stat-permis').textContent = completed;
+      var attempted = aecDossiers.filter(d => d.exam_last_attempt);
+      var passed = aecDossiers.filter(d => d.exam_passed);
+      document.getElementById('aec-stat-taux').textContent = attempted.length
+        ? Math.round(passed.length / attempted.length * 100) + '%' : '—';
+
+      aecFilterAndRender();
+    })
+    .catch(() => {
+      document.getElementById('aec-tbody').innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">Erreur de chargement.</td></tr>';
+    });
+}
+aecLoad();
+
+document.getElementById('aec-search').addEventListener('input', aecFilterAndRender);
+
+function aecSubmit() {
+  const errEl = document.getElementById('aec-error');
+  errEl.textContent = '';
+  const nom = document.getElementById('aec-nom').value.trim();
+  if (!nom) { errEl.textContent = 'Le nom est requis.'; return; }
+
+  fetch('/api/auto-ecoles/' + AEC_AUTO_ECOLE_ID + '/preinscriptions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({
+      nom: nom,
+      prenom: document.getElementById('aec-prenom').value.trim(),
+      nin: document.getElementById('aec-nin').value.trim(),
+      telephone: document.getElementById('aec-telephone').value.trim(),
+      notes: document.getElementById('aec-notes').value.trim(),
+    }),
+  })
+    .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+    .then(res => {
+      if (!res.ok) { errEl.textContent = res.data.error || 'Erreur'; return; }
+      bootstrap.Modal.getInstance(document.getElementById('aecAddModal')).hide();
+      document.getElementById('aec-nom').value = '';
+      document.getElementById('aec-prenom').value = '';
+      document.getElementById('aec-nin').value = '';
+      document.getElementById('aec-telephone').value = '';
+      document.getElementById('aec-notes').value = '';
+      aecLoad();
+    })
+    .catch(() => { errEl.textContent = 'Erreur réseau.'; });
+}
+
+function aecDelete(id) {
+  if (!confirm('Retirer cette pré-inscription ?')) return;
+  fetch('/api/auto-ecoles/' + AEC_AUTO_ECOLE_ID + '/preinscriptions/' + id, { method: 'DELETE', credentials: 'same-origin' })
+    .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+    .then(res => { if (!res.ok) { alert(res.data.error || 'Erreur'); return; } aecLoad(); })
+    .catch(() => alert('Erreur réseau.'));
+}
+</script>
+
+{% endblock %}

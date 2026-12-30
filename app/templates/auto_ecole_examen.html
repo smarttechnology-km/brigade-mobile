@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+.aeq-thumb { width:46px; height:46px; border-radius:6px; object-fit:cover; border:1px solid #e5e7eb; }
+</style>
+
+<div class="container-fluid py-4">
+  <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+      <h2 class="mb-0"><i class="fas fa-file-circle-question me-2"></i>Examen</h2>
+      <p class="text-muted mb-0">Banque de questions officielle du permis de conduire. Une question que vous ajoutez ou modifiez passe en attente de validation par le DGRTR avant d'être active.</p>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="aeqOpenModal()">
+      <i class="fas fa-plus me-2"></i>Nouvelle question
+    </button>
+  </div>
+
+  <ul class="nav nav-tabs mb-3">
+    <li class="nav-item">
+      <button class="nav-link active" id="aeq-tab-btn-all" onclick="aeqSwitchTab('all')">Toutes les questions</button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" id="aeq-tab-btn-pending" onclick="aeqSwitchTab('pending')">
+        En attente de validation <span class="badge bg-warning text-dark ms-1" id="aeq-pending-badge">0</span>
+      </button>
+    </li>
+  </ul>
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-body pb-0 d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <h6 class="text-muted mb-0"><i class="fas fa-list-ul me-2"></i>Banque de questions</h6>
+      <span class="small text-muted" id="aeq-count">—</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th style="width:56px;"></th>
+            <th>Question</th>
+            <th>Bonne réponse</th>
+            <th>Statut</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="aeq-tbody">
+          <tr><td colspan="5" class="text-center text-muted py-4">Chargement...</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card-footer bg-transparent d-flex align-items-center justify-content-between flex-wrap gap-2" id="aeq-pagination" style="display:none;">
+      <span class="small text-muted" id="aeq-pagination-info"></span>
+      <nav><ul class="pagination pagination-sm mb-0" id="aeq-pagination-list"></ul></nav>
+    </div>
+  </div>
+</div>
+
+<!-- Modal — Ajouter / Modifier une question -->
+<div class="modal fade" id="aeqModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="aeq-modal-title">Nouvelle question</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="aeq-id">
+        <div class="alert alert-info small"><i class="fas fa-circle-info me-1"></i>Cette question sera visible du DGRTR, qui doit la valider avant qu'elle apparaisse dans l'examen officiel.</div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Énoncé de la question</label>
+          <textarea id="aeq-text" class="form-control" rows="3"></textarea>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Image (optionnel)</label>
+          <div class="d-flex align-items-center gap-3">
+            <div id="aeq-img-preview-wrap" style="width:90px;height:90px;border:2px dashed #d1d5db;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#f9fafb;cursor:pointer;" onclick="document.getElementById('aeq-img-file').click()">
+              <img id="aeq-img-preview" src="" alt="" style="width:100%;height:100%;object-fit:cover;display:none;">
+              <span id="aeq-img-icon" class="text-muted"><i class="fas fa-image fa-2x"></i></span>
+            </div>
+            <div>
+              <input type="file" id="aeq-img-file" accept="image/jpeg,image/png,image/webp" class="d-none" onchange="aeqOnImageChange(this)">
+              <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('aeq-img-file').click()">
+                <i class="fas fa-upload me-1"></i>Choisir une image
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-danger ms-1" id="aeq-img-remove-btn" onclick="aeqRemoveImage()" style="display:none;">
+                <i class="fas fa-times"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <label class="form-label fw-semibold">Réponses — sélectionnez la bonne</label>
+        <div class="d-flex flex-column gap-2 mb-2">
+          {% for opt in ['a', 'b', 'c', 'd'] %}
+          <div class="d-flex align-items-center gap-2">
+            <input type="radio" name="aeq-correct" value="{{ opt }}" id="aeq-correct-{{ opt }}">
+            <input type="text" id="aeq-option-{{ opt }}" class="form-control" placeholder="Réponse {{ opt | upper }}">
+          </div>
+          {% endfor %}
+        </div>
+        <span id="aeq-form-error" class="text-danger small"></span>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-primary" onclick="aeqSave()">
+          <i class="fas fa-save me-2"></i>Enregistrer
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var aeqQuestions = [];
+var aeqImageFile = null;
+var aeqImageRemoved = false;
+var AEQ_PER_PAGE = 20;
+var aeqPage = 1;
+var aeqActiveTab = 'all';
+
+function aeqEsc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function aeqStatusBadge(q) {
+  if (q.pending_auto_ecole_review) return '<span class="badge bg-warning text-dark">En attente de validation</span>';
+  return q.is_active ? '<span class="badge bg-success">Active</span>' : '<span class="badge bg-secondary">Inactive</span>';
+}
+
+function aeqSwitchTab(tab) {
+  aeqActiveTab = tab;
+  aeqPage = 1;
+  document.getElementById('aeq-tab-btn-all').classList.toggle('active', tab === 'all');
+  document.getElementById('aeq-tab-btn-pending').classList.toggle('active', tab === 'pending');
+  aeqRender();
+}
+
+function aeqLoad() {
+  fetch('/api/exam/questions', { credentials: 'same-origin' })
+    .then(r => r.json())
+    .then(items => {
+      aeqQuestions = items;
+      document.getElementById('aeq-pending-badge').textContent = items.filter(q => q.pending_auto_ecole_review).length;
+      aeqRender();
+    })
+    .catch(() => { document.getElementById('aeq-tbody').innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">Erreur de chargement.</td></tr>'; });
+}
+aeqLoad();
+
+function aeqGoToPage(p) {
+  aeqPage = p;
+  aeqRender();
+}
+
+function aeqRenderPagination(total, pages, startIdx) {
+  var wrap = document.getElementById('aeq-pagination');
+  if (pages <= 1) { wrap.style.display = 'none'; return; }
+  wrap.style.display = 'flex';
+
+  var startItem = startIdx + 1;
+  var endItem = Math.min(total, startIdx + AEQ_PER_PAGE);
+  document.getElementById('aeq-pagination-info').textContent = startItem + '–' + endItem + ' sur ' + total;
+
+  var windowStart = Math.max(1, aeqPage - 2);
+  var windowEnd = Math.min(pages, aeqPage + 2);
+
+  function item(label, page, disabled, active) {
+    var cls = 'page-item' + (disabled ? ' disabled' : '') + (active ? ' active' : '');
+    return '<li class="' + cls + '"><a class="page-link" href="#" onclick="event.preventDefault();aeqGoToPage(' + page + ');">' + label + '</a></li>';
+  }
+
+  var h = '';
+  h += item('&laquo;', 1, aeqPage === 1, false);
+  h += item('&lsaquo;', aeqPage - 1, aeqPage <= 1, false);
+  for (var p = windowStart; p <= windowEnd; p++) {
+    h += item(String(p), p, false, p === aeqPage);
+  }
+  h += item('&rsaquo;', aeqPage + 1, aeqPage >= pages, false);
+  h += item('&raquo;', pages, aeqPage === pages, false);
+  document.getElementById('aeq-pagination-list').innerHTML = h;
+}
+
+function aeqRender() {
+  var filtered = aeqActiveTab === 'pending'
+    ? aeqQuestions.filter(q => q.pending_auto_ecole_review)
+    : aeqQuestions;
+
+  document.getElementById('aeq-count').textContent = filtered.length + ' question' + (filtered.length === 1 ? '' : 's');
+  const tbody = document.getElementById('aeq-tbody');
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">' + (aeqActiveTab === 'pending' ? 'Aucune question en attente de validation.' : 'Aucune question.') + '</td></tr>';
+    document.getElementById('aeq-pagination').style.display = 'none';
+    return;
+  }
+
+  var pages = Math.max(1, Math.ceil(filtered.length / AEQ_PER_PAGE));
+  if (aeqPage > pages) aeqPage = pages;
+  var startIdx = (aeqPage - 1) * AEQ_PER_PAGE;
+  var pageItems = filtered.slice(startIdx, startIdx + AEQ_PER_PAGE);
+
+  tbody.innerHTML = pageItems.map(q => {
+    const thumb = q.image_url ? '<img src="' + q.image_url + '" class="aeq-thumb">' : '<span class="text-muted"><i class="fas fa-image"></i></span>';
+    const correctText = q['option_' + q.correct_option] || '';
+    return `<tr>
+      <td>${thumb}</td>
+      <td style="max-width:420px;">${aeqEsc(q.question_text)}</td>
+      <td><span class="badge bg-success">${q.correct_option.toUpperCase()}</span> ${aeqEsc(correctText)}</td>
+      <td>${aeqStatusBadge(q)}</td>
+      <td class="text-end">
+        <button class="btn btn-sm btn-outline-secondary" onclick="aeqOpenModal(${q.id})" title="Modifier"><i class="fas fa-edit"></i></button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  aeqRenderPagination(filtered.length, pages, startIdx);
+}
+
+function aeqResetForm() {
+  document.getElementById('aeq-id').value = '';
+  document.getElementById('aeq-text').value = '';
+  document.querySelectorAll('input[name="aeq-correct"]').forEach(r => r.checked = false);
+  document.getElementById('aeq-img-preview').style.display = 'none';
+  document.getElementById('aeq-img-preview').src = '';
+  document.getElementById('aeq-img-icon').style.display = '';
+  document.getElementById('aeq-img-remove-btn').style.display = 'none';
+  document.getElementById('aeq-img-file').value = '';
+  document.getElementById('aeq-form-error').textContent = '';
+  aeqImageFile = null;
+  aeqImageRemoved = false;
+  ['a','b','c','d'].forEach(o => document.getElementById('aeq-option-' + o).value = '');
+}
+
+function aeqOpenModal(questionId) {
+  aeqResetForm();
+  const title = document.getElementById('aeq-modal-title');
+  if (questionId) {
+    const q = aeqQuestions.find(x => x.id === questionId);
+    if (q) {
+      title.textContent = 'Modifier la question';
+      document.getElementById('aeq-id').value = q.id;
+      document.getElementById('aeq-text').value = q.question_text;
+      const radio = document.getElementById('aeq-correct-' + q.correct_option);
+      if (radio) radio.checked = true;
+      if (q.image_url) {
+        const img = document.getElementById('aeq-img-preview');
+        img.src = q.image_url;
+        img.style.display = 'block';
+        document.getElementById('aeq-img-icon').style.display = 'none';
+        document.getElementById('aeq-img-remove-btn').style.display = '';
+      }
+      ['a','b','c','d'].forEach(o => document.getElementById('aeq-option-' + o).value = q['option_' + o] || '');
+    }
+  } else {
+    title.textContent = 'Nouvelle question';
+  }
+  new bootstrap.Modal(document.getElementById('aeqModal')).show();
+}
+
+function aeqOnImageChange(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  aeqImageFile = file;
+  aeqImageRemoved = false;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = document.getElementById('aeq-img-preview');
+    img.src = e.target.result;
+    img.style.display = 'block';
+    document.getElementById('aeq-img-icon').style.display = 'none';
+    document.getElementById('aeq-img-remove-btn').style.display = '';
+  };
+  reader.readAsDataURL(file);
+}
+
+function aeqRemoveImage() {
+  aeqImageFile = null;
+  aeqImageRemoved = true;
+  document.getElementById('aeq-img-file').value = '';
+  document.getElementById('aeq-img-preview').style.display = 'none';
+  document.getElementById('aeq-img-icon').style.display = '';
+  document.getElementById('aeq-img-remove-btn').style.display = 'none';
+}
+
+function aeqSave() {
+  const errEl = document.getElementById('aeq-form-error');
+  errEl.textContent = '';
+  const id = document.getElementById('aeq-id').value;
+  const correct = document.querySelector('input[name="aeq-correct"]:checked');
+
+  const formData = new FormData();
+  formData.append('question_text', document.getElementById('aeq-text').value.trim());
+  ['a','b','c','d'].forEach(o => formData.append('option_' + o, document.getElementById('aeq-option-' + o).value.trim()));
+  formData.append('correct_option', correct ? correct.value : '');
+  if (aeqImageFile) formData.append('image', aeqImageFile);
+  if (aeqImageRemoved) formData.append('remove_image', '1');
+
+  fetch(id ? ('/api/exam/questions/' + id) : '/api/exam/questions', {
+    method: id ? 'PUT' : 'POST',
+    credentials: 'same-origin',
+    body: formData,
+  })
+    .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+    .then(res => {
+      if (!res.ok) { errEl.textContent = res.data.error || 'Erreur'; return; }
+      bootstrap.Modal.getInstance(document.getElementById('aeqModal')).hide();
+      aeqLoad();
+    })
+    .catch(() => { errEl.textContent = 'Erreur réseau.'; });
+}
+</script>
+
+{% endblock %}

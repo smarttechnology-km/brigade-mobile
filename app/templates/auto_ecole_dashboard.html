@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+.aed-stat-card {
+  background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
+  padding: 16px 20px; height: 100%;
+}
+.aed-stat-card .aed-stat-num { font-size: 26px; font-weight: 800; color: #0f172a; }
+.aed-stat-card .aed-stat-lbl { font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: .06em; }
+.aed-meter-wrap { position: relative; height: 34px; }
+.aed-meter-wrap canvas { height: 34px !important; }
+.aed-vehicule-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px;
+  padding: 6px 12px; margin: 0 8px 8px 0; font-family: ui-monospace, monospace; font-size: 13px;
+}
+</style>
+
+<div class="container-fluid py-4">
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
+    <div>
+      <h2 class="mb-0"><i class="fas fa-graduation-cap me-2"></i>Mon Tableau de Bord</h2>
+      <p class="text-muted mb-0" id="ae-header-sub">Chargement…</p>
+    </div>
+    <div id="ae-conforme-badge"></div>
+  </div>
+
+  <div id="ae-conforme-alert"></div>
+
+  <!-- KPI row -->
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-md-3">
+      <div class="aed-stat-card">
+        <div class="aed-stat-num" id="ae-stat-candidats">—</div>
+        <div class="aed-stat-lbl">Candidats</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="aed-stat-card">
+        <div class="aed-stat-num text-success" id="ae-stat-permis">—</div>
+        <div class="aed-stat-lbl">Permis obtenus</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="aed-stat-card">
+        <div class="aed-stat-num" id="ae-stat-vehicules">—</div>
+        <div class="aed-stat-lbl">Véhicules</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="aed-stat-card">
+        <div class="aed-stat-num text-warning" id="ae-stat-preinscriptions">—</div>
+        <div class="aed-stat-lbl">Préinscriptions en attente</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <!-- Taux de réussite (meter chart) -->
+    <div class="col-lg-7">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body">
+          <h6 class="text-muted mb-3"><i class="fas fa-chart-simple me-2"></i>Taux de réussite à l'examen</h6>
+          <div class="d-flex align-items-end gap-3 mb-2">
+            <div class="fw-bold" style="font-size:38px; line-height:1;" id="ae-exam-rate-figure">—</div>
+            <div class="text-muted small mb-1" id="ae-exam-rate-sub">—</div>
+          </div>
+          <div class="aed-meter-wrap"><canvas id="ae-exam-meter"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Véhicules -->
+    <div class="col-lg-5">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body">
+          <h6 class="text-muted mb-3"><i class="fas fa-car me-2"></i>Véhicules</h6>
+          <div id="ae-vehicules-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <!-- Candidats -->
+    <div class="col-lg-7">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body pb-0 d-flex align-items-center justify-content-between">
+          <h6 class="text-muted mb-3"><i class="fas fa-user-graduate me-2"></i>Candidats</h6>
+          <a href="/auto-ecole/candidats" class="small">Voir tout <i class="fas fa-arrow-right ms-1"></i></a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Candidat</th>
+                <th>Examen</th>
+                <th>Statut dossier</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="ae-dossiers-tbody">
+              <tr><td colspan="4" class="text-center text-muted py-4">Chargement...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Préinscriptions en attente -->
+    <div class="col-lg-5">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body pb-0 d-flex align-items-center justify-content-between">
+          <h6 class="text-muted mb-3"><i class="fas fa-user-clock me-2"></i>Préinscriptions en attente</h6>
+          <a href="/auto-ecole/candidats" class="small">Voir tout <i class="fas fa-arrow-right ms-1"></i></a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Candidat</th>
+                <th>Téléphone</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="ae-preinscriptions-tbody">
+              <tr><td colspan="3" class="text-center text-muted py-4">Chargement...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function aeDashEsc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function aeDashStatusBadge(status) {
+  if (status === 'complet') return '<span class="badge bg-success">Permis obtenu</span>';
+  if (status === 'rejete') return '<span class="badge bg-danger">Rejeté</span>';
+  return '<span class="badge bg-info text-dark">En cours</span>';
+}
+
+function aeDashExamBadge(d) {
+  if (d.exam_passed) {
+    var a = d.exam_last_attempt;
+    return '<span class="badge bg-success">Réussi</span>' + (a ? ' <span class="small text-muted">' + a.score + '/' + a.total_questions + '</span>' : '');
+  }
+  if (d.exam_last_attempt) {
+    var a2 = d.exam_last_attempt;
+    return '<span class="badge bg-danger">Échoué</span> <span class="small text-muted">' + a2.score + '/' + a2.total_questions + '</span>';
+  }
+  return '<span class="badge bg-secondary">Non passé</span>';
+}
+
+function aeDashRenderMeter(rate) {
+  var canvas = document.getElementById('ae-exam-meter');
+  if (!canvas || typeof Chart === 'undefined') return;
+  var color = rate >= 70 ? '#0aac23' : (rate >= 40 ? '#fbb315' : '#dc3c3d');
+  new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: [''],
+      datasets: [
+        { label: 'Réussite', data: [rate], backgroundColor: color, borderRadius: 6, barThickness: 22 },
+        { label: 'Reste', data: [100 - rate], backgroundColor: '#e7e7e7', borderRadius: 6, barThickness: 22 },
+      ],
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { stacked: true, min: 0, max: 100, display: false },
+        y: { stacked: true, display: false },
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: function (ctx) {
+              if (ctx.dataset.label === 'Réussite') return 'Réussite : ' + rate + '%';
+              return null;
+            },
+            filter: function (ctx) { return ctx.dataset.label === 'Réussite'; },
+          },
+        },
+      },
+    },
+  });
+}
+
+fetch('/api/auto-ecoles/me', { credentials: 'same-origin' })
+  .then(r => r.json())
+  .then(ae => {
+    document.getElementById('ae-header-sub').textContent = ae.name + (ae.island ? ' — ' + ae.island : '');
+    document.getElementById('ae-stat-candidats').textContent = ae.total_candidats;
+    document.getElementById('ae-stat-permis').textContent = ae.candidats_avec_permis;
+    document.getElementById('ae-stat-vehicules').textContent = ae.vehicules_count;
+
+    document.getElementById('ae-conforme-badge').innerHTML = ae.is_conforme
+      ? '<span class="badge bg-success">Conforme</span>'
+      : '<span class="badge bg-danger">Non conforme</span>';
+
+    const alertEl = document.getElementById('ae-conforme-alert');
+    if (!ae.is_conforme) {
+      alertEl.innerHTML = '<div class="alert alert-warning"><i class="fas fa-triangle-exclamation me-2"></i>Votre auto-école n\'est pas (ou plus) conforme — certaines pièces manquent (agrément, île, ou véhicule). Contactez le DGRTR.</div>';
+    }
+
+    const vehicules = ae.vehicules || [];
+    const vEl = document.getElementById('ae-vehicules-list');
+    vEl.innerHTML = vehicules.length
+      ? vehicules.map(v => '<span class="aed-vehicule-chip"><i class="fas fa-car text-muted"></i>' + aeDashEsc(v.license_plate) + '</span>').join('')
+      : '<span class="text-muted small">Aucun véhicule enregistré.</span>';
+
+    fetch('/api/auto-ecoles/' + ae.id + '/preinscriptions', { credentials: 'same-origin' })
+      .then(r => r.json())
+      .then(items => {
+        items = Array.isArray(items) ? items : [];
+        const pending = items.filter(p => p.status === 'pending');
+        document.getElementById('ae-stat-preinscriptions').textContent = pending.length;
+
+        const tbody = document.getElementById('ae-preinscriptions-tbody');
+        if (!pending.length) {
+          tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-4">Aucune préinscription en attente.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = pending.slice(0, 10).map(function (p) {
+          return '<tr>' +
+            '<td class="fw-semibold">' + aeDashEsc((p.prenom + ' ' + p.nom).trim()) + '</td>' +
+            '<td>' + (aeDashEsc(p.telephone) || '—') + '</td>' +
+            '<td class="small text-muted">' + aeDashEsc(p.created_at) + '</td>' +
+            '</tr>';
+        }).join('');
+      });
+
+    fetch('/api/auto-ecoles/' + ae.id + '/dossiers', { credentials: 'same-origin' })
+      .then(r => r.json())
+      .then(items => {
+        items = Array.isArray(items) ? items : [];
+        const attempted = items.filter(d => d.exam_last_attempt);
+        const passed = items.filter(d => d.exam_passed);
+        const rate = attempted.length ? Math.round(passed.length / attempted.length * 100) : 0;
+
+        document.getElementById('ae-exam-rate-figure').textContent = attempted.length ? rate + '%' : '—';
+        document.getElementById('ae-exam-rate-sub').textContent = attempted.length
+          ? passed.length + ' réussi' + (passed.length === 1 ? '' : 's') + ' sur ' + attempted.length + ' qui ont passé l\'examen'
+          : 'Aucun candidat n\'a encore passé l\'examen.';
+        aeDashRenderMeter(rate);
+
+        const tbody = document.getElementById('ae-dossiers-tbody');
+        if (!items.length) {
+          tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">Aucun candidat rattaché pour le moment.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = items.slice(0, 10).map(function (d) {
+          return '<tr>' +
+            '<td class="fw-semibold">' + (aeDashEsc((d.prenom + ' ' + d.nom).trim()) || '—') + '</td>' +
+            '<td>' + aeDashExamBadge(d) + '</td>' +
+            '<td>' + aeDashStatusBadge(d.status) + '</td>' +
+            '<td class="small text-muted">' + (aeDashEsc(d.created_at) || '—') + '</td>' +
+            '</tr>';
+        }).join('');
+      })
+      .catch(function () {
+        document.getElementById('ae-dossiers-tbody').innerHTML = '<tr><td colspan="4" class="text-center text-danger py-4">Erreur de chargement.</td></tr>';
+      });
+  });
+</script>
+
+{% endblock %}

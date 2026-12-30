@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+.aed-req-card { border:2px dashed #d8dee8; border-radius:10px; min-height:220px; }
+.aed-req-card.aed-has-doc { border-style:solid; border-color:#e5e7eb; }
+.aed-req-thumb { height:130px; object-fit:cover; width:100%; }
+</style>
+
+<div class="container-fluid py-4">
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
+    <div>
+      <h2 class="mb-0"><i class="fas fa-file-image me-2"></i>Documents</h2>
+      <p class="text-muted mb-0">Scans (image) de l'agrément, la patente, le contrat de bail, ou tout autre document.</p>
+    </div>
+    <div class="fw-bold" id="aed-count">—</div>
+  </div>
+
+  <!-- Documents requis -->
+  <h6 class="text-muted mb-3">Documents requis</h6>
+  <div class="row g-3 mb-4" id="aed-required-row">
+    <div class="col-md-4"><div class="aed-req-card d-flex align-items-center justify-content-center"><span class="text-muted small">Chargement...</span></div></div>
+    <div class="col-md-4"><div class="aed-req-card d-flex align-items-center justify-content-center"><span class="text-muted small">Chargement...</span></div></div>
+    <div class="col-md-4"><div class="aed-req-card d-flex align-items-center justify-content-center"><span class="text-muted small">Chargement...</span></div></div>
+  </div>
+
+  <!-- Upload form -->
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <h6 class="text-muted mb-3">Ajouter un document</h6>
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label fw-semibold small">Type de document</label>
+          <select id="aed-doc-type" class="form-select" onchange="document.getElementById('aed-doc-label-wrap').classList.toggle('d-none', this.value !== 'autre')">
+            <option value="agrement">Agrément</option>
+            <option value="patente">Patente</option>
+            <option value="contrat_bail">Contrat de bail</option>
+            <option value="autre">Autre</option>
+          </select>
+        </div>
+        <div class="col-md-3 d-none" id="aed-doc-label-wrap">
+          <label class="form-label fw-semibold small">Préciser</label>
+          <input type="text" id="aed-doc-label" class="form-control" placeholder="Ex: Diplôme moniteur">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold small">Fichier (image)</label>
+          <input type="file" id="aed-doc-file" class="form-control" accept="image/jpeg,image/png,image/webp">
+        </div>
+        <div class="col-md-2">
+          <button type="button" class="btn btn-primary w-100" onclick="aedUpload()" id="aed-upload-btn">
+            <i class="fas fa-upload me-1"></i>Ajouter
+          </button>
+        </div>
+      </div>
+      <span id="aed-error" class="text-danger small d-block mt-2"></span>
+    </div>
+  </div>
+
+  <!-- Autres documents -->
+  <h6 class="text-muted mb-3">Autres documents</h6>
+  <div class="card border-0 shadow-sm">
+    <div class="card-body">
+      <div id="aed-other-list" class="row g-3">Chargement...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+var AED_ID = null;
+var aedDocuments = [];
+var AED_REQUIRED_TYPES = [
+  { key: 'agrement', label: 'Agrément' },
+  { key: 'patente', label: 'Patente' },
+  { key: 'contrat_bail', label: 'Contrat de bail' },
+];
+
+function aedEsc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function aedPrefillType(key) {
+  document.getElementById('aed-doc-type').value = key;
+  document.getElementById('aed-doc-label-wrap').classList.toggle('d-none', key !== 'autre');
+  document.getElementById('aed-doc-file').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function aedRenderRequired() {
+  const row = document.getElementById('aed-required-row');
+  row.innerHTML = AED_REQUIRED_TYPES.map(function (t) {
+    const docsOfType = aedDocuments.filter(d => d.doc_type === t.key);
+    const latest = docsOfType[0];
+    if (!latest) {
+      return '<div class="col-md-4">' +
+        '<div class="aed-req-card d-flex flex-column align-items-center justify-content-center text-center p-3">' +
+        '<i class="fas fa-circle-exclamation text-warning mb-2" style="font-size:22px;"></i>' +
+        '<div class="fw-semibold small mb-1">' + t.label + '</div>' +
+        '<div class="text-muted small mb-2">Manquant</div>' +
+        '<button type="button" class="btn btn-sm btn-outline-primary" onclick="aedPrefillType(\'' + t.key + '\')"><i class="fas fa-upload me-1"></i>Ajouter</button>' +
+        '</div></div>';
+    }
+    return '<div class="col-md-4">' +
+      '<div class="aed-req-card aed-has-doc overflow-hidden">' +
+      '<a href="' + latest.url + '" target="_blank" rel="noopener"><img src="' + latest.url + '" class="aed-req-thumb" alt=""></a>' +
+      '<div class="p-2">' +
+      '<div class="small fw-semibold"><i class="fas fa-circle-check text-success me-1"></i>' + t.label + '</div>' +
+      '<div class="small text-muted">Ajouté le ' + aedEsc(latest.uploaded_at) + '</div>' +
+      '<div class="d-flex gap-1 mt-1">' +
+      '<button type="button" class="btn btn-sm btn-outline-secondary flex-fill" onclick="aedPrefillType(\'' + t.key + '\')">Remplacer</button>' +
+      '<button type="button" class="btn btn-sm btn-outline-danger" onclick="aedDelete(' + latest.id + ')"><i class="fas fa-trash"></i></button>' +
+      '</div></div></div></div>';
+  }).join('');
+}
+
+function aedRenderOther() {
+  const el = document.getElementById('aed-other-list');
+  const others = aedDocuments.filter(d => d.doc_type === 'autre');
+  if (!others.length) {
+    el.innerHTML = '<div class="col-12 text-muted small">Aucun autre document enregistré.</div>';
+    return;
+  }
+  el.innerHTML = others.map(d => `
+    <div class="col-md-3 col-6">
+      <div class="border rounded-3 overflow-hidden h-100">
+        <a href="${d.url}" target="_blank" rel="noopener">
+          <img src="${d.url}" class="w-100" style="height:120px;object-fit:cover;" alt="">
+        </a>
+        <div class="p-2">
+          <div class="small fw-semibold">${aedEsc(d.label) || 'Autre'}</div>
+          <div class="small text-muted">${aedEsc(d.uploaded_at)}</div>
+          <button type="button" class="btn btn-sm btn-outline-danger w-100 mt-1" onclick="aedDelete(${d.id})">
+            <i class="fas fa-trash me-1"></i>Supprimer
+          </button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function aedRender() {
+  document.getElementById('aed-count').textContent = aedDocuments.length + ' document' + (aedDocuments.length === 1 ? '' : 's');
+  aedRenderRequired();
+  aedRenderOther();
+}
+
+function aedLoad() {
+  fetch('/api/auto-ecoles/me', { credentials: 'same-origin' })
+    .then(r => r.json())
+    .then(ae => {
+      AED_ID = ae.id;
+      return fetch('/api/auto-ecoles/' + ae.id + '/documents', { credentials: 'same-origin' });
+    })
+    .then(r => r.json())
+    .then(docs => { aedDocuments = docs; aedRender(); })
+    .catch(() => { document.getElementById('aed-other-list').innerHTML = '<div class="col-12 text-danger small">Erreur de chargement.</div>'; });
+}
+aedLoad();
+
+function aedUpload() {
+  const errEl = document.getElementById('aed-error');
+  const btn = document.getElementById('aed-upload-btn');
+  const fileInput = document.getElementById('aed-doc-file');
+  errEl.textContent = '';
+
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) { errEl.textContent = 'Choisissez un fichier.'; return; }
+
+  const formData = new FormData();
+  formData.append('doc_type', document.getElementById('aed-doc-type').value);
+  formData.append('label', document.getElementById('aed-doc-label').value.trim());
+  formData.append('file', file);
+
+  btn.disabled = true;
+  fetch('/api/auto-ecoles/' + AED_ID + '/documents', {
+    method: 'POST',
+    credentials: 'same-origin',
+    body: formData,
+  })
+    .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+    .then(res => {
+      if (!res.ok) { errEl.textContent = res.data.error || 'Erreur'; return; }
+      aedDocuments.unshift(res.data);
+      aedRender();
+      fileInput.value = '';
+      document.getElementById('aed-doc-label').value = '';
+    })
+    .catch(() => { errEl.textContent = 'Erreur réseau.'; })
+    .finally(() => { btn.disabled = false; });
+}
+
+function aedDelete(docId) {
+  if (!confirm('Supprimer ce document ?')) return;
+  fetch('/api/auto-ecoles/' + AED_ID + '/documents/' + docId, { method: 'DELETE', credentials: 'same-origin' })
+    .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+    .then(res => {
+      if (!res.ok) { alert(res.data.error || 'Erreur'); return; }
+      aedDocuments = aedDocuments.filter(d => d.id !== docId);
+      aedRender();
+    })
+    .catch(() => alert('Erreur réseau.'));
+}
+</script>
+
+{% endblock %}
