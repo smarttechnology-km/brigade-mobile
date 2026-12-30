@@ -116,18 +116,23 @@ def login():
 @auth_bp.route('/logout')
 @login_required
 def logout():
-    # Log user logout before ending the session so the actor is still available
-    try:
-        from app.models import UserHistory
-        history = UserHistory(
-            user_id=current_user.id,
-            action='Déconnexion',
-            details='Déconnexion de l\'application'
-        )
-        db.session.add(history)
-        db.session.commit()
-    except Exception as e:
-        print(f'Error logging user logout: {e}')
+    # Log user logout before ending the session so the actor is still available.
+    # UserHistory.user_id has a FK to users.id — only real User accounts (not
+    # InsuranceAccount/AutoEcoleAccount/SmartTechAccount, which have their own
+    # id sequences) can be logged here without risking a FK violation or,
+    # worse, silently pointing at an unrelated user who happens to share the id.
+    if isinstance(current_user, User):
+        try:
+            from app.models import UserHistory
+            history = UserHistory(
+                user_id=current_user.id,
+                action='Déconnexion',
+                details='Déconnexion de l\'application'
+            )
+            db.session.add(history)
+            db.session.commit()
+        except Exception as e:
+            print(f'Error logging user logout: {e}')
 
     logout_user()
     flash('Vous êtes déconnecté', 'success')
