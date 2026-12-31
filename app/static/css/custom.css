@@ -652,6 +652,11 @@
   padding-bottom: 0.75rem;
 }
 
+/* Pages sans sidebar (ex: connexion) : pas de décalage réservé pour la sidebar */
+body.no-sidebar main {
+  margin-left: 0 !important;
+}
+
 /* Animation de rotation pour le bouton de rafraîchissement */
 @keyframes spin {
   from {
