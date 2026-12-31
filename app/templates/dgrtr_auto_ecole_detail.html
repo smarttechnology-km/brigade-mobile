@@ -21,6 +21,7 @@
         {{ auto_ecole.island or 'Île non renseignée' }}
         {% if auto_ecole.is_active %} · <span class="text-success">Active</span>{% else %} · <span class="text-secondary">Inactive</span>{% endif %}
         · {% if auto_ecole.is_conforme %}<span class="badge bg-success">Conforme</span>{% else %}<span class="badge bg-danger">Non conforme</span>{% endif %}
+        · {% if auto_ecole.documents_validated %}<span class="badge bg-success">Documents validés</span>{% else %}<span class="badge bg-warning text-dark">Documents en attente</span>{% endif %}
       </small>
     </div>
     <div class="d-flex gap-2">
@@ -171,6 +172,17 @@
         <div class="card-body">
           <h6 class="text-muted mb-3"><i class="fas fa-car me-2"></i>Véhicules</h6>
           <div id="aed-vehicules-list"></div>
+        </div>
+      </div>
+
+      <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <h6 class="text-muted mb-0"><i class="fas fa-file-image me-2"></i>Documents</h6>
+            <span id="aed-docs-status-badge"></span>
+          </div>
+          <div id="aed-docs-list" class="mb-3"><span class="text-muted small">Chargement...</span></div>
+          <button type="button" class="btn btn-sm w-100" id="aed-docs-validate-btn" onclick="aedToggleDocsValidation()"></button>
         </div>
       </div>
 
@@ -369,9 +381,67 @@ function aedToggleAccountActive(currentlyActive) {
     .catch(function () { alert('Erreur réseau.'); });
 }
 
+function aedRenderDocsStatus() {
+  var badge = document.getElementById('aed-docs-status-badge');
+  var btn = document.getElementById('aed-docs-validate-btn');
+  if (AE_DATA.documents_validated) {
+    badge.innerHTML = '<span class="badge bg-success">Validés</span>';
+    btn.className = 'btn btn-sm btn-outline-danger w-100';
+    btn.innerHTML = '<i class="fas fa-rotate-left me-2"></i>Invalider les documents';
+  } else {
+    badge.innerHTML = '<span class="badge bg-warning text-dark">En attente</span>';
+    btn.className = 'btn btn-sm btn-success w-100';
+    btn.innerHTML = '<i class="fas fa-check me-2"></i>Valider les documents';
+  }
+}
+
+function aedLoadDocs() {
+  fetch('/api/auto-ecoles/' + AE_ID + '/documents', { credentials: 'same-origin' })
+    .then(function (r) { return r.json(); })
+    .then(function (docs) {
+      var el = document.getElementById('aed-docs-list');
+      if (!docs.length) {
+        el.innerHTML = '<span class="text-muted small">Aucun document envoyé.</span>';
+        return;
+      }
+      el.innerHTML = docs.map(function (d) {
+        return '<a href="' + d.url + '" target="_blank" class="d-flex align-items-center justify-content-between text-decoration-none text-reset small py-1 border-bottom">' +
+          '<span><i class="fas fa-file-image text-muted me-2"></i>' + aeEsc(d.doc_type_label) + (d.label ? ' — ' + aeEsc(d.label) : '') + '</span>' +
+          '<span class="text-muted">' + aeEsc(d.uploaded_at) + '</span>' +
+          '</a>';
+      }).join('');
+    })
+    .catch(function () {
+      document.getElementById('aed-docs-list').innerHTML = '<span class="text-danger small">Erreur de chargement.</span>';
+    });
+}
+
+function aedToggleDocsValidation() {
+  var newState = !AE_DATA.documents_validated;
+  var msg = newState
+    ? 'Valider les documents de "' + AE_DATA.name + '" ? L\'auto-école aura accès à ses pages Tableau de Bord, Candidats et Véhicules.'
+    : 'Invalider les documents de "' + AE_DATA.name + '" ? L\'auto-école perdra l\'accès à ses pages Tableau de Bord, Candidats et Véhicules.';
+  if (!confirm(msg)) return;
+  fetch('/api/auto-ecoles/' + AE_ID + '/documents/validate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ validated: newState }),
+  })
+    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+    .then(function (res) {
+      if (!res.ok) { alert(res.data.error || 'Erreur'); return; }
+      AE_DATA.documents_validated = res.data.documents_validated;
+      aedRenderDocsStatus();
+    })
+    .catch(function () { alert('Erreur réseau.'); });
+}
+
 document.getElementById('aed-stat-vehicules').textContent = (AE_DATA.vehicules || []).length;
 aedRenderVehicules();
 aedRenderAccount();
 aedLoadDossiers();
+aedRenderDocsStatus();
+aedLoadDocs();
 </script>
 {% endblock %}

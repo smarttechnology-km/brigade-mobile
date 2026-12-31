@@ -78,6 +78,8 @@
         html[data-theme="light"] .badge-role-emp{background:rgba(0,0,0,0.05);color:rgba(0,0,0,0.5);border-color:rgba(0,0,0,0.1);}
         .badge-role-sec{background:rgba(240,180,41,0.1);color:var(--st-yellow);border:1px solid rgba(240,180,41,0.3);padding:.18em .6em;border-radius:20px;font-size:.72rem;font-weight:600;}
         html[data-theme="light"] .badge-role-sec{background:rgba(180,120,0,0.08);color:#9a6700;border-color:rgba(180,120,0,0.25);}
+        .badge-role-compta{background:rgba(247,129,102,0.1);color:var(--st-orange);border:1px solid rgba(247,129,102,0.3);padding:.18em .6em;border-radius:20px;font-size:.72rem;font-weight:600;}
+        html[data-theme="light"] .badge-role-compta{background:rgba(200,80,40,0.08);color:#a0441f;border-color:rgba(200,80,40,0.25);}
         .account-section{background:rgba(0,212,255,0.04);border:1px solid rgba(0,212,255,0.15);border-radius:8px;padding:.75rem 1rem;margin-top:.5rem;}
         html[data-theme="light"] .account-section{background:rgba(0,100,200,0.04);border-color:rgba(0,100,200,0.15);}
         .form-check-input:checked{background-color:var(--st-cyan);border-color:var(--st-cyan);}
@@ -200,23 +202,43 @@
         {% endif %}
 {% if current_user.role in ['admin', 'employe'] %}
         <a href="{{ url_for('smart_tech.licences_page') }}" class="st-nav-item">
-            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Licences
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Permis
             <span class="nav-badge" id="nav-lic-badge" style="{{ "" if pending_count > 0 else "display:none;" }}">{{ pending_count }}</span>
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'employe', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'employe'] %}
+        <a href="{{ url_for('smart_tech.licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Licences Pro
+            <span class="nav-badge" id="nav-lp-badge" style="{{ '' if licence_pro_pending_count > 0 else 'display:none;' }}">{{ licence_pro_pending_count }}</span>
+        </a>
+        {% endif %}
+        {% if current_user.role == 'comptable' %}
+        <a href="{{ url_for('smart_tech.rapport_journalier_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier QR
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_journalier_vt_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier VT
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_permis_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Rapport Mensuel Permis
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Rapport Mensuel Licence Pro
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'employe', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.assurance_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-shield-alt"></i></span>Agence Assurance
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.subscriptions_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-file-invoice-dollar"></i></span>Abonnements
         </a>
         <a href="{{ url_for('smart_tech.depenses_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-receipt"></i></span>Dépenses
         </a>
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'comptable'] %}
         <a href="{{ url_for('smart_tech.stock_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-boxes-stacked"></i></span>Stock
         </a>
@@ -225,7 +247,7 @@
             <span class="st-nav-icon"><i class="fas fa-cash-register"></i></span>Recettes
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.employes_page') }}" class="st-nav-item active">
             <span class="st-nav-icon"><i class="fas fa-users"></i></span>Employés
         </a>
@@ -248,7 +270,7 @@
             <span class="st-nav-icon"><i class="fas fa-map-marked-alt"></i></span>Stats par île
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.examen_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-graduation-cap"></i></span>Examen
         </a>
@@ -372,6 +394,31 @@
         </div>
     </div>
 
+    {% if current_user.role == 'secretaire' %}
+    <div class="st-section mt-4">
+        <div class="st-section-header">
+            <div class="st-section-title"><i class="fas fa-clock me-2" style="color:var(--st-yellow);"></i>Mes demandes en attente</div>
+        </div>
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Action</th>
+                        <th>Employé</th>
+                        <th>Poste</th>
+                        <th>Demandé le</th>
+                        <th>Statut</th>
+                        <th>Commentaire admin</th>
+                    </tr>
+                </thead>
+                <tbody id="my-requests-tbody">
+                    <tr><td colspan="6" class="empty-state"><i class="fas fa-spinner fa-spin me-2"></i>Chargement…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
 </main>
 
 <!-- ── Add / Edit Modal ── -->
@@ -440,6 +487,7 @@
                         <label class="form-label">Date d'embauche</label>
                         <input type="date" id="emp-hire-date" class="form-control">
                     </div>
+                    {% if current_user.role == 'admin' %}
                     <div class="col-4">
                         <label class="form-label">Statut</label>
                         <select id="emp-status" class="form-select">
@@ -447,11 +495,15 @@
                             <option value="inactif">Inactif</option>
                         </select>
                     </div>
+                    {% else %}
+                    <input type="hidden" id="emp-status" value="actif">
+                    {% endif %}
                 </div>
                 <div class="mb-1 mt-2">
                     <label class="form-label">Notes</label>
                     <textarea id="emp-notes" class="form-control" rows="2" placeholder="Informations complémentaires…"></textarea>
                 </div>
+                {% if current_user.role == 'admin' %}
                 <div class="section-divider mt-3">Accès au dashboard</div>
                 <div class="form-check form-switch mb-2">
                     <input class="form-check-input" type="checkbox" id="emp-has-account" onchange="toggleAccountSection()">
@@ -471,8 +523,9 @@
                     <div class="mb-2">
                         <label class="form-label">Rôle</label>
                         <select id="emp-account-role" class="form-select">
-                            <option value="employe">Employé — Vue d'ensemble, Véhicules, Gestion, Renouvellement, Licences, Assurance</option>
+                            <option value="employe">Employé — Vue d'ensemble, Véhicules, Gestion, Renouvellement, Permis, Assurance</option>
                             <option value="secretaire">Secrétaire — Vue d'ensemble, Véhicules, Assurance, Abonnements, Dépenses, Rapport, Stats</option>
+                            <option value="comptable">Comptable (RAF) — Rapports (QR, VT, Permis, Licence Pro), Assurance (Mouvements), Abonnements, Dépenses, Stock, Recettes</option>
                             <option value="admin">Administrateur — accès complet</option>
                         </select>
                     </div>
@@ -481,6 +534,11 @@
                         <label class="form-check-label" for="emp-account-active">Compte actif</label>
                     </div>
                 </div>
+                {% else %}
+                <div class="td-dim" style="font-size:.78rem;margin-top:.5rem;">
+                    <i class="fas fa-info-circle me-1"></i>Cette demande sera envoyée à l'administrateur pour validation.
+                </div>
+                {% endif %}
                 <div id="modal-error" class="text-danger mt-2" style="font-size:.8rem;display:none;"></div>
             </div>
             <div class="modal-footer gap-2">
@@ -528,8 +586,11 @@
     });
 
     /* ── State ── */
+    const IS_ADMIN      = {{ 'true' if current_user.role == 'admin' else 'false' }};
+    const IS_SECRETAIRE = {{ 'true' if current_user.role == 'secretaire' else 'false' }};
     let allEmployees = [];
     let deleteId     = null;
+    let deletePending = false;
     const empModal    = new bootstrap.Modal(document.getElementById('empModal'));
     const deleteModal = new bootstrap.Modal(document.getElementById('deleteModal'));
 
@@ -615,13 +676,15 @@
                             ? '<span class="badge-role-admin"><i class="fas fa-crown me-1"></i>Admin</span>'
                             : e.account_role === 'secretaire'
                                 ? '<span class="badge-role-sec"><i class="fas fa-pen-nib me-1"></i>Secrétaire</span>'
-                                : '<span class="badge-role-emp"><i class="fas fa-user me-1"></i>Employé</span>'
+                                : e.account_role === 'comptable'
+                                    ? '<span class="badge-role-compta"><i class="fas fa-calculator me-1"></i>Comptable</span>'
+                                    : '<span class="badge-role-emp"><i class="fas fa-user me-1"></i>Employé</span>'
                     }</span>`
                     : '<span class="td-dim" style="font-size:.75rem;">—</span>'
                 }</td>
                 <td>
-                    <button class="action-btn btn-edit me-1" onclick="editEmployee(${e.id})" title="Modifier"><i class="fas fa-pen"></i></button>
-                    <button class="action-btn btn-delete" onclick="askDelete(${e.id}, '${e.full_name.replace(/'/g,"\\'")}')"><i class="fas fa-trash"></i></button>
+                    ${IS_ADMIN ? `<button class="action-btn btn-edit me-1" onclick="editEmployee(${e.id})" title="Modifier"><i class="fas fa-pen"></i></button>` : ''}
+                    <button class="action-btn btn-delete" onclick="askDelete(${e.id}, '${e.full_name.replace(/'/g,"\\'")}')" title="${IS_ADMIN ? 'Supprimer' : 'Demander la suppression'}"><i class="fas fa-trash"></i></button>
                 </td>
             </tr>`;
         }).join('');
@@ -719,7 +782,12 @@
             .then(function (data) {
                 if (data.error) { errEl.textContent = data.error; errEl.style.display = 'block'; return; }
                 empModal.hide();
-                loadEmployees();
+                if (data.pending) {
+                    alert('Demande envoyée. En attente de validation par un administrateur.');
+                    loadMyRequests();
+                } else {
+                    loadEmployees();
+                }
             })
             .catch(function () {
                 errEl.textContent = 'Erreur réseau. Réessayez.';
@@ -737,14 +805,55 @@
     window.confirmDelete = function () {
         if (!deleteId) return;
         fetch(`/smart-tech/api/employes/${deleteId}`, { method: 'DELETE' })
-            .then(function () {
+            .then(function (r) { return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, data: d }; }); })
+            .then(function (res) {
                 deleteModal.hide();
-                loadEmployees();
+                if (!res.ok) {
+                    alert(res.data.error || 'Erreur lors de la suppression.');
+                    return;
+                }
+                if (res.data.pending) {
+                    alert('Demande de suppression envoyée. En attente de validation par un administrateur.');
+                    loadMyRequests();
+                } else {
+                    loadEmployees();
+                }
+            });
+    };
+
+    /* ── Mes demandes (secretaire) ── */
+    const REQ_STATUS_BADGE = {
+        pending:  '<span class="badge-access-off"><i class="fas fa-hourglass-half me-1"></i>En attente</span>',
+        approved: '<span class="badge-actif">Approuvée</span>',
+        rejected: '<span class="badge-inactif">Rejetée</span>',
+    };
+    window.loadMyRequests = function () {
+        if (!IS_SECRETAIRE) return;
+        fetch('/smart-tech/api/employee-requests')
+            .then(r => r.json())
+            .then(function (reqs) {
+                const tbody = document.getElementById('my-requests-tbody');
+                if (!tbody) return;
+                if (!reqs.length) {
+                    tbody.innerHTML = '<tr><td colspan="6" class="empty-state"><i class="fas fa-inbox me-2"></i>Aucune demande</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = reqs.map(function (r) {
+                    return `<tr>
+                        <td>${r.action === 'create' ? '<i class="fas fa-user-plus me-1" style="color:var(--st-green);"></i>Ajout' : '<i class="fas fa-user-minus me-1" style="color:var(--st-red);"></i>Suppression'}</td>
+                        <td>${escHtml(r.full_name)}</td>
+                        <td class="position-pill">${escHtml(r.position || '—')}</td>
+                        <td class="td-muted">${r.requested_at}</td>
+                        <td>${REQ_STATUS_BADGE[r.status] || r.status}</td>
+                        <td class="td-muted" style="font-size:.78rem;">${escHtml(r.review_comment || '—')}</td>
+                    </tr>`;
+                }).join('');
             });
     };
 
     /* ── Init ── */
     loadEmployees();
+    loadMyRequests();
 })();
     /* ── Mobile sidebar ── */
     (function(){
@@ -785,12 +894,12 @@
                 if (d.pending_count === 0 && d.vt_pending_count === 0) {
                     if (_pollLicBadgeTimer) { clearInterval(_pollLicBadgeTimer); _pollLicBadgeTimer = null; }
                 } else if (!_pollLicBadgeTimer) {
-                    _pollLicBadgeTimer = setInterval(pollLicBadge, 60000);
+                    _pollLicBadgeTimer = setInterval(pollLicBadge, 120000);
                 }
             }).catch(function(){});
     }
     pollLicBadge();
-    _pollLicBadgeTimer = setInterval(pollLicBadge,60000);
+    _pollLicBadgeTimer = setInterval(pollLicBadge, 120000);
     document.addEventListener('visibilitychange', function() { if (!document.hidden) pollLicBadge(); });
     window.addEventListener('focus', pollLicBadge);
 })();

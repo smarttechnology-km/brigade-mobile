@@ -46,7 +46,8 @@
         })();
     </script>
 </head>
-<body>
+<body class="{{ 'no-sidebar' if not current_user.is_authenticated }}">
+    {% if current_user.is_authenticated %}
     <!-- Top navigation (small screens) -->
     <nav class="navbar navbar-dark bg-dark d-lg-none sticky-top">
         <div class="container-fluid d-flex justify-content-between align-items-center">
@@ -121,9 +122,15 @@
 
             {# Navigation for Auto-École Accounts #}
             {% if current_user.is_authenticated and current_user.is_auto_ecole_account %}
+            {% if current_user.auto_ecole and current_user.auto_ecole.documents_validated %}
             <a class="nav-link text-white {% if request.path.startswith('/auto-ecole-dashboard') %}active{% endif %}" href="/auto-ecole-dashboard"><i class="fas fa-graduation-cap me-2"></i> Mon Tableau de Bord</a>
             <a class="nav-link text-white {% if request.path.startswith('/auto-ecole/candidats') %}active{% endif %}" href="/auto-ecole/candidats"><i class="fas fa-user-graduate me-2"></i> Candidats</a>
             <a class="nav-link text-white {% if request.path.startswith('/auto-ecole/vehicules') %}active{% endif %}" href="/auto-ecole/vehicules"><i class="fas fa-car me-2"></i> Véhicules</a>
+            {% else %}
+            <span class="nav-link text-white-50" style="cursor:default;" title="En attente de validation des documents par le DGRTR"><i class="fas fa-lock me-2"></i> Mon Tableau de Bord</span>
+            <span class="nav-link text-white-50" style="cursor:default;" title="En attente de validation des documents par le DGRTR"><i class="fas fa-lock me-2"></i> Candidats</span>
+            <span class="nav-link text-white-50" style="cursor:default;" title="En attente de validation des documents par le DGRTR"><i class="fas fa-lock me-2"></i> Véhicules</span>
+            {% endif %}
             <a class="nav-link text-white {% if request.path.startswith('/auto-ecole/documents') %}active{% endif %}" href="/auto-ecole/documents"><i class="fas fa-file-image me-2"></i> Documents</a>
             <a class="nav-link text-white {% if request.path.startswith('/auto-ecole/examen') %}active{% endif %}" href="/auto-ecole/examen"><i class="fas fa-file-circle-question me-2"></i> Examen</a>
             {% endif %}
@@ -320,11 +327,10 @@
                 document.addEventListener('DOMContentLoaded', updateSidebarBadges);
                 setInterval(updateSidebarBadges, 90000);
             </script>
-            {% else %}
-            <a class="nav-link text-white mt-3" href="/auth/login"><i class="fas fa-sign-in-alt me-2"></i> Se connecter</a>
             {% endif %}
         </nav>
     </aside>
+    {% endif %}
 
     <!-- Contenu principal -->
     <main>

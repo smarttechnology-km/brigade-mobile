@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Development — Licences Pro</title>
+    <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --st-bg: #0d1117;
+            --st-surface: #161b22;
+            --st-border: rgba(255,255,255,0.08);
+            --st-cyan: #00d4ff;
+            --st-green: #3fb950;
+            --st-yellow: #f0b429;
+            --st-red: #f85149;
+            --st-blue: #58a6ff;
+            --st-purple: #bc8cff;
+            --sidebar-w: 260px;
+        }
+        * { box-sizing: border-box; }
+        body { background: var(--st-bg); color: #e6edf3; font-family: 'Segoe UI', system-ui, sans-serif; margin: 0; }
+
+        /* ── Sidebar ── */
+        .st-sidebar {
+            background: linear-gradient(180deg, #1a1a2e 0%, #0f3460 100%);
+            width: var(--sidebar-w); position: fixed; top: 0; left: 0; bottom: 0;
+            padding: 1.4rem 1rem; border-right: 1px solid rgba(0,212,255,0.1);
+            z-index: 100; display: flex; flex-direction: column;
+        }
+        .st-brand { display: flex; align-items: center; gap: 10px; padding-bottom: 1.2rem;
+            border-bottom: 1px solid rgba(0,212,255,0.15); margin-bottom: 1.5rem; }
+        .st-brand-icon { width: 42px; height: 42px; background: linear-gradient(135deg, var(--st-cyan), #0080ff);
+            border-radius: 11px; display: flex; align-items: center; justify-content: center;
+            font-size: 1.15rem; color: #fff; flex-shrink: 0; }
+        .st-brand-name { font-weight: 700; font-size: 0.92rem; color: #fff; line-height: 1.2; }
+        .st-brand-sub  { font-size: 0.7rem; color: var(--st-cyan); font-weight: 400; }
+        .st-nav { flex: 1; overflow-y: auto; min-height: 0; }
+        .st-nav-item {
+            display: flex; align-items: center; gap: 11px; padding: 0.7rem 1rem;
+            border-radius: 10px; color: rgba(255,255,255,0.6); text-decoration: none;
+            font-size: 0.9rem; margin-bottom: 4px; transition: all 0.18s; position: relative;
+        }
+        .st-nav-item:hover, .st-nav-item.active { background: rgba(0,212,255,0.1); color: #fff; }
+        .st-nav-item.active { border-left: 3px solid var(--st-cyan); }
+        .st-nav-icon { width: 20px; text-align: center; color: var(--st-cyan); flex-shrink: 0; font-size: 1rem; }
+        .st-nav-divider { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.7px;
+            color: rgba(255,255,255,0.3); padding: 1rem 1rem 0.35rem; }
+        .st-bottom-row { display: flex; border-top: 1px solid rgba(255,255,255,0.07); }
+        .st-bottom-row .st-nav-item { flex: 1; justify-content: center; padding: 0.7rem 0.4rem; font-size: 0.8rem; border-left: none !important; }
+        .nav-badge { margin-left: auto; background: var(--st-yellow); color: #000;
+            border-radius: 20px; font-size: 0.65rem; font-weight: 700; padding: 0.15em 0.55em; }
+
+        /* ── Main ── */
+        .st-main { margin-left: var(--sidebar-w); padding: 1.5rem 2rem; min-height: 100vh; }
+        .st-topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.6rem; flex-wrap: wrap; gap: .75rem; }
+        .st-page-title { font-size: 1.2rem; font-weight: 700; color: #fff; }
+        .st-page-sub   { font-size: 0.78rem; color: rgba(255,255,255,0.4); margin-top: 1px; }
+        .st-user-pill {
+            display: flex; align-items: center; gap: 8px;
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(0,212,255,0.15);
+            border-radius: 30px; padding: 0.3rem 0.9rem; font-size: 0.8rem; color: rgba(255,255,255,0.7);
+        }
+        .st-user-pill:hover { border-color: rgba(0,212,255,0.35); background: rgba(0,212,255,0.08); color: var(--st-cyan); }
+
+        /* ── Section ── */
+        .st-section { background: var(--st-surface); border: 1px solid var(--st-border);
+            border-radius: 14px; overflow: hidden; margin-bottom: 1.5rem; }
+
+        /* ── Tabs (same pattern as Licences) ── */
+        .badge-count{display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.08);border-radius:20px;font-size:.7rem;color:rgba(255,255,255,0.5);padding:.1em .55em;margin-left:.4rem;}
+        .detail-tabs{display:flex;flex-wrap:nowrap;list-style:none;padding:0;margin:0;border-bottom:none;overflow-x:auto;}
+        .detail-tabs .nav-link{color:rgba(255,255,255,0.5);border:none;border-bottom:2px solid transparent;background:none;border-radius:0;padding:.6rem .7rem;font-size:.78rem;transition:color .15s,background .15s,border-color .15s;white-space:nowrap;gap:5px!important;}
+        .detail-tabs .nav-link.active{color:#fff;border-bottom-color:var(--st-cyan);background:rgba(0,212,255,0.05);}
+        .detail-tabs .nav-link:hover:not(.active){color:rgba(255,255,255,0.8);background:rgba(255,255,255,0.04);}
+        .detail-tabs::-webkit-scrollbar{display:none;}
+        .detail-tabs{-ms-overflow-style:none;scrollbar-width:none;}
+        html[data-theme="light"] .badge-count{background:rgba(0,0,0,0.06);color:rgba(0,0,0,0.4);}
+        html[data-theme="light"] .detail-tabs .nav-link{color:rgba(0,0,0,0.5);}
+        html[data-theme="light"] .detail-tabs .nav-link.active{color:#0095b3;border-bottom-color:#0095b3;background:rgba(0,149,179,0.06);}
+        html[data-theme="light"] .detail-tabs .nav-link:hover:not(.active){color:rgba(0,0,0,0.7);background:rgba(0,0,0,0.04);}
+        .requests-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; padding: 1.2rem; }
+        .request-card {
+            background: rgba(255,255,255,0.03); border: 1px solid rgba(240,180,41,0.2);
+            border-radius: 11px; padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem;
+            transition: border-color 0.18s;
+        }
+        .request-card:hover { border-color: rgba(240,180,41,0.45); }
+        .request-card-header { display: flex; align-items: center; gap: 10px; }
+        .request-info { flex: 1; min-width: 0; }
+        .request-name { font-weight: 700; font-size: 0.92rem; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .request-num  { font-family: monospace; font-size: 0.8rem; color: var(--st-cyan); margin-top: 1px; }
+        .request-meta { font-size: 0.72rem; color: rgba(255,255,255,0.4); margin-top: 3px; }
+        .request-actions { display: flex; gap: 0.5rem; }
+        .btn-validate {
+            flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
+            background: rgba(63,185,80,0.15); border: 1px solid rgba(63,185,80,0.4);
+            color: var(--st-green); border-radius: 8px; padding: 0.45rem 0.75rem;
+            font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: all 0.18s;
+        }
+        .btn-validate:hover { background: rgba(63,185,80,0.28); border-color: var(--st-green); }
+        .btn-validate:disabled { opacity: 0.5; cursor: not-allowed; }
+        .requests-empty { padding: 2rem; text-align: center; color: rgba(240,180,41,0.4); font-size: 0.85rem; }
+
+        .btn-print-card {
+            display: inline-flex; align-items: center; gap: 5px;
+            background: rgba(0,212,255,0.12); border: 1px solid rgba(0,212,255,0.3);
+            color: var(--st-cyan); border-radius: 7px; padding: 0.3rem 0.75rem;
+            font-size: 0.77rem; font-weight: 600; cursor: pointer; text-decoration: none;
+            transition: all 0.18s; white-space: nowrap;
+        }
+        .btn-print-card:hover { background: rgba(0,212,255,0.22); border-color: var(--st-cyan); color: var(--st-cyan); }
+
+        .hist-search-wrap { position: relative; }
+        .hist-search-icon { position:absolute; left:9px; top:50%; transform:translateY(-50%); font-size:.8rem; pointer-events:none; color:rgba(255,255,255,0.35); }
+        html[data-theme="light"] .hist-search-icon { color: rgba(0,0,0,0.4); }
+        .hist-search-input {
+            padding: .35rem .75rem .35rem 2rem; background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
+            color: #e6edf3; font-size: .82rem; width: 220px; outline: none;
+        }
+        .hist-search-input::placeholder { color: rgba(255,255,255,0.35); }
+        .hist-search-input:focus { border-color: var(--st-cyan); }
+        html[data-theme="light"] .hist-search-input { background: #fff; border-color: rgba(0,0,0,0.18); color: #1a1a2e; }
+        html[data-theme="light"] .hist-search-input::placeholder { color: rgba(0,0,0,0.35); }
+
+        /* ── Theme button ── */
+        .st-theme-btn { width: 34px; height: 34px; border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.07);
+            color: rgba(255,255,255,0.75); display: flex; align-items: center; justify-content: center;
+            cursor: pointer; font-size: 0.85rem; transition: all 0.2s; flex-shrink: 0; }
+        .st-theme-btn:hover { background: rgba(0,212,255,0.15); border-color: var(--st-cyan); color: var(--st-cyan); }
+
+        /* ── Light mode ── */
+        html[data-theme="light"] body { background: #f0f2f5; color: #1a1a2e; }
+        html[data-theme="light"] .st-section { background: #fff; border-color: rgba(0,0,0,0.08); box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+        html[data-theme="light"] .request-card { background: rgba(0,0,0,0.02); border-color: rgba(154,103,0,0.2); }
+        html[data-theme="light"] .request-card:hover { border-color: rgba(154,103,0,0.45); }
+        html[data-theme="light"] .request-name { color: #1a1a2e; }
+        html[data-theme="light"] .request-num  { color: #0095b3; }
+        html[data-theme="light"] .request-meta { color: rgba(0,0,0,0.4); }
+        html[data-theme="light"] .requests-empty { color: rgba(154,103,0,0.5); }
+        html[data-theme="light"] .st-page-title { color: #1a1a2e; }
+        html[data-theme="light"] .st-page-sub { color: rgba(0,0,0,0.4); }
+        html[data-theme="light"] .st-user-pill { background: rgba(0,0,0,0.05); border-color: rgba(0,0,0,0.12); color: #1a1a2e; }
+        html[data-theme="light"] .st-theme-btn { border-color: rgba(0,0,0,0.15); background: rgba(0,0,0,0.05); color: #555; }
+        html[data-theme="light"] .st-theme-btn:hover { background: rgba(0,150,180,0.1); border-color: #0095b3; color: #0095b3; }
+        html[data-theme="light"] .btn-print-card { background: rgba(0,149,179,0.08); border-color: rgba(0,149,179,0.3); color: #0095b3; }
+        html[data-theme="light"] .btn-print-card:hover { background: rgba(0,149,179,0.16); border-color: #0095b3; color: #0095b3; }
+        html[data-theme="light"] .btn-validate { background: rgba(26,127,55,0.1); border-color: rgba(26,127,55,0.35); color: #1a7f37; }
+        html[data-theme="light"] .btn-validate:hover { background: rgba(26,127,55,0.2); border-color: #1a7f37; }
+        html[data-theme="light"] .nav-badge { background: #9a6700; color: #fff; }
+        .text-muted { color: rgba(255,255,255,0.42) !important; }
+        html[data-theme="light"] .text-muted { color: rgba(0,0,0,0.45) !important; }
+
+        /* ── Mobile ── */
+        @media (max-width: 768px) {
+            .mob-menu-btn { display: flex !important; }
+            .st-sidebar { transform: translateX(-100%); transition: transform .28s cubic-bezier(.4,0,.2,1); }
+            .st-sidebar.mob-open { transform: translateX(0); z-index: 101; }
+            .st-main { margin-left: 0; padding: 1rem; }
+            .requests-grid { grid-template-columns: 1fr; }
+        }
+        .mob-menu-btn { display: none; width: 36px; height: 36px; border-radius: 9px;
+            border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06);
+            color: rgba(255,255,255,0.8); align-items: center; justify-content: center;
+            cursor: pointer; font-size: .95rem; flex-shrink: 0; transition: all .18s; }
+        .mob-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+            z-index: 99; opacity: 0; transition: opacity .25s; pointer-events: none; }
+        .mob-overlay.active { opacity: 1; pointer-events: all; }
+
+        /* ── Section (historique) ── */
+        .st-section-header { display: flex; align-items: center; justify-content: space-between;
+            padding: 0.9rem 1.2rem; border-bottom: 1px solid var(--st-border); flex-wrap: wrap; gap: 0.5rem; }
+        .st-section-title { font-size: 0.88rem; font-weight: 600; color: #fff; }
+        html[data-theme="light"] .st-section-header { border-bottom-color: rgba(0,0,0,0.08); }
+        html[data-theme="light"] .st-section-title { color: #1a1a2e; }
+
+        /* ── Historique ── */
+        .hist-filter-label { font-size: 0.78rem; color: rgba(255,255,255,0.5); white-space: nowrap; }
+        html[data-theme="light"] .hist-filter-label { color: rgba(0,0,0,0.45); }
+        .hist-date-input {
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 7px; color: #e6edf3; padding: 0.32rem 0.65rem; font-size: 0.8rem;
+            color-scheme: dark;
+        }
+        html[data-theme="light"] .hist-date-input {
+            background: #fff; border-color: rgba(0,0,0,0.18); color: #1a1a2e; color-scheme: light;
+        }
+        .hist-date-input:focus { outline: none; border-color: var(--st-cyan); }
+        .btn-hist-filter {
+            background: rgba(0,212,255,0.12); border: 1px solid rgba(0,212,255,0.3);
+            color: var(--st-cyan); border-radius: 7px; padding: 0.32rem 0.75rem;
+            font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: all 0.18s; white-space: nowrap;
+        }
+        .btn-hist-filter:hover { background: rgba(0,212,255,0.22); border-color: var(--st-cyan); }
+        html[data-theme="light"] .btn-hist-filter { background: rgba(0,149,179,0.08); border-color: rgba(0,149,179,0.3); color: #0095b3; }
+        html[data-theme="light"] .btn-hist-filter:hover { background: rgba(0,149,179,0.18); }
+
+        .hist-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+        .hist-table th { padding: 0.6rem 1rem; text-align: left; font-size: 0.72rem; font-weight: 600;
+            text-transform: uppercase; letter-spacing: 0.5px; color: rgba(255,255,255,0.4);
+            border-bottom: 1px solid var(--st-border); }
+        html[data-theme="light"] .hist-table th { color: rgba(0,0,0,0.4); }
+        .hist-table td { padding: 0.65rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
+        html[data-theme="light"] .hist-table td { border-bottom-color: rgba(0,0,0,0.05); }
+        .hist-table tr:last-child td { border-bottom: none; }
+        .hist-table tr:hover td { background: rgba(255,255,255,0.025); }
+        html[data-theme="light"] .hist-table tr:hover td { background: rgba(0,0,0,0.02); }
+        .hist-num { font-family: monospace; color: var(--st-cyan); font-size: 0.8rem; }
+        html[data-theme="light"] .hist-num { color: #0095b3; }
+        .hist-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(63,185,80,0.15);
+            border: 1px solid rgba(63,185,80,0.3); color: var(--st-green); border-radius: 5px;
+            padding: 0.15em 0.55em; font-size: 0.72rem; font-weight: 600; }
+        html[data-theme="light"] .hist-badge { background: rgba(26,127,55,0.1); border-color: rgba(26,127,55,0.3); color: #1a7f37; }
+        .hist-empty { padding: 2.5rem; text-align: center; color: rgba(255,255,255,0.25); font-size: 0.85rem; }
+        html[data-theme="light"] .hist-empty { color: rgba(0,0,0,0.3); }
+
+        /* ── Rapport modal — theme-aware classes ── */
+        .rm-content { background: var(--st-surface); border: 1px solid var(--st-border); border-radius: 16px; }
+        .rm-header { border-bottom: 1px solid var(--st-border); padding: 1rem 1.4rem; }
+        .rm-title { font-weight: 700; font-size: 1rem; color: #fff; }
+        .rm-sub { font-size: .75rem; color: rgba(255,255,255,0.45); margin-top: 2px; }
+        .rm-body { padding: 1.2rem 1.4rem; }
+        .rm-label { font-size: .83rem; color: rgba(255,255,255,0.55); }
+        .rm-gen-btn { background: linear-gradient(135deg,rgba(0,212,255,0.18),rgba(0,128,255,0.14)); border: 1px solid rgba(0,212,255,0.3); color: var(--st-cyan); border-radius: 8px; padding: .38rem .9rem; font-size: .82rem; font-weight: 600; cursor: pointer; transition: background .18s; }
+        .rm-gen-btn:hover { background: linear-gradient(135deg,rgba(0,212,255,0.28),rgba(0,128,255,0.22)); }
+        .rm-print-btn { display: none; align-items: center; gap: .4rem; background: linear-gradient(135deg,rgba(63,185,80,0.18),rgba(30,120,50,0.14)); border: 1px solid rgba(63,185,80,0.35); color: var(--st-green); border-radius: 8px; padding: .38rem .9rem; font-size: .82rem; font-weight: 600; cursor: pointer; transition: background .18s; }
+        .rm-print-btn:hover { background: linear-gradient(135deg,rgba(63,185,80,0.28),rgba(30,120,50,0.22)); }
+        .rm-stat { flex: 1; min-width: 130px; border-radius: 12px; padding: .8rem 1rem; }
+        .rm-stat-label { font-size: .69rem; text-transform: uppercase; letter-spacing: .5px; color: rgba(255,255,255,0.45); margin-bottom: .3rem; }
+        .rm-stat-cyan { background: rgba(0,212,255,0.06); border: 1px solid rgba(0,212,255,0.15); }
+        .rm-stat-blue { background: rgba(88,166,255,0.06); border: 1px solid rgba(88,166,255,0.15); }
+        .rm-stat-yellow { background: rgba(240,180,41,0.06); border: 1px solid rgba(240,180,41,0.15); }
+        .rm-stat-green { background: rgba(63,185,80,0.06); border: 1px solid rgba(63,185,80,0.15); }
+        .rm-table-wrap { background: rgba(255,255,255,0.02); border: 1px solid var(--st-border); border-radius: 12px; overflow: hidden; }
+        .rm-table-hd { display: flex; align-items: center; justify-content: space-between; padding: .65rem 1rem; border-bottom: 1px solid var(--st-border); }
+        .rm-table-title { font-size: .83rem; font-weight: 600; color: #fff; }
+        .rm-table-count { font-size: .73rem; color: rgba(255,255,255,0.4); }
+        .rm-empty { text-align: center; padding: 2.5rem; color: rgba(255,255,255,0.3); font-size: .84rem; }
+        html[data-theme="light"] .rm-content { background: #fff; border-color: rgba(0,0,0,0.1); box-shadow: 0 8px 32px rgba(0,0,0,0.12); }
+        html[data-theme="light"] .rm-header { border-bottom-color: rgba(0,0,0,0.08); }
+        html[data-theme="light"] .rm-title { color: #1a1a2e; }
+        html[data-theme="light"] .rm-sub { color: rgba(0,0,0,0.45); }
+        html[data-theme="light"] .rm-label { color: rgba(0,0,0,0.55); }
+        html[data-theme="light"] .rm-stat-label { color: rgba(0,0,0,0.5); }
+        html[data-theme="light"] .rm-stat-cyan { background: rgba(0,149,179,0.07); border-color: rgba(0,149,179,0.2); }
+        html[data-theme="light"] .rm-stat-blue { background: rgba(0,80,200,0.07); border-color: rgba(0,80,200,0.18); }
+        html[data-theme="light"] .rm-stat-yellow { background: rgba(180,120,0,0.07); border-color: rgba(180,120,0,0.18); }
+        html[data-theme="light"] .rm-stat-green { background: rgba(20,130,50,0.07); border-color: rgba(20,130,50,0.18); }
+        html[data-theme="light"] .rm-table-wrap { background: #f8fafc; border-color: rgba(0,0,0,0.08); }
+        html[data-theme="light"] .rm-table-hd { border-bottom-color: rgba(0,0,0,0.08); }
+        html[data-theme="light"] .rm-table-title { color: #1a1a2e; }
+        html[data-theme="light"] .rm-table-count { color: rgba(0,0,0,0.45); }
+        html[data-theme="light"] .rm-empty { color: rgba(0,0,0,0.35); }
+        html[data-theme="light"] #rapport-sub { color: rgba(0,0,0,0.45); }
+        html[data-theme="light"] #rapport-count { color: rgba(0,0,0,0.45); }
+        html[data-theme="light"] .rm-gen-btn { background: rgba(0,149,179,0.1); border-color: rgba(0,149,179,0.35); color: #0095b3; }
+        html[data-theme="light"] .rm-gen-btn:hover { background: rgba(0,149,179,0.18); }
+        html[data-theme="light"] .rm-print-btn { background: rgba(20,130,50,0.1); border-color: rgba(20,130,50,0.35); color: #157a35; }
+        html[data-theme="light"] .rm-print-btn:hover { background: rgba(20,130,50,0.18); }
+        html[data-theme="dark"] #rapportModal .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
+        html[data-theme="light"] #rapportModal .btn-close { filter: none; }
+        #print-rapport-doc { display: none !important; }
+    </style>
+    <script>(function(){ const t = localStorage.getItem('st_theme') || 'dark'; document.documentElement.setAttribute('data-theme', t); })();</script>
+</head>
+<body>
+<div class="mob-overlay" id="mob-overlay" onclick="closeSidebar()"></div>
+
+<!-- ── Sidebar ── -->
+<aside class="st-sidebar">
+    <div class="st-brand">
+        <div class="st-brand-icon"><i class="fas fa-qrcode"></i></div>
+        <div>
+            <div class="st-brand-name">SIGVA Administration</div>
+            <div class="st-brand-sub">QR Code Dashboard</div>
+        </div>
+    </div>
+    <nav class="st-nav">
+        <div class="st-nav-divider">Navigation</div>
+        <a href="{{ url_for('smart_tech.dashboard') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-home"></i></span>Vue d'ensemble
+        </a>
+        <a href="{{ url_for('smart_tech.vehicles_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-car-side"></i></span>Véhicules
+        </a>
+{% if current_user.role in ['admin', 'employe'] %}
+        <a href="{{ url_for('smart_tech.gestion_vehicules_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-car"></i></span>Gestion des Véhicules
+            <span class="nav-badge" id="nav-gv-badge" style="{{ '' if gv_pending_count > 0 else 'display:none;' }}">{{ gv_pending_count }}</span>
+        </a>
+        {% endif %}
+{% if current_user.role in ['admin', 'employe'] %}
+        <a href="{{ url_for('smart_tech.visite_technique_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-clipboard-check"></i></span>Visite Technique
+            <span class="nav-badge" id="nav-vt-badge" style="{{ '' if vt_pending_count > 0 else 'display:none;' }}">{{ vt_pending_count }}</span>
+        </a>
+        {% endif %}
+{% if current_user.role in ['admin', 'employe'] %}
+        <a href="{{ url_for('smart_tech.licences_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Permis
+            <span class="nav-badge" id="nav-lic-badge" style="{{ '' if pending_count > 0 else 'display:none;' }}">{{ pending_count }}</span>
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'employe'] %}
+        <a href="{{ url_for('smart_tech.licence_pro_page') }}" class="st-nav-item active">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Licences Pro
+            <span class="nav-badge" id="nav-lp-badge" style="{{ '' if licence_pro_pending_count > 0 else 'display:none;' }}">{{ licence_pro_pending_count }}</span>
+        </a>
+        {% endif %}
+        {% if current_user.role == 'comptable' %}
+        <a href="{{ url_for('smart_tech.rapport_journalier_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier QR
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_journalier_vt_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier VT
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_permis_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Rapport Mensuel Permis
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Rapport Mensuel Licence Pro
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'employe', 'secretaire', 'comptable'] %}
+        <a href="{{ url_for('smart_tech.assurance_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-shield-alt"></i></span>Agence Assurance
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'secretaire', 'comptable'] %}
+        <a href="{{ url_for('smart_tech.subscriptions_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-file-invoice-dollar"></i></span>Abonnements
+        </a>
+        <a href="{{ url_for('smart_tech.depenses_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-receipt"></i></span>Dépenses
+        </a>
+        {% if current_user.role in ['admin', 'comptable'] %}
+        <a href="{{ url_for('smart_tech.stock_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-boxes-stacked"></i></span>Stock
+        </a>
+        {% endif %}
+        <a href="{{ url_for('smart_tech.recettes_stock_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-cash-register"></i></span>Recettes
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
+        <a href="{{ url_for('smart_tech.employes_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-users"></i></span>Employés
+        </a>
+        {% endif %}
+        {% if current_user.role == 'admin' %}
+        <a href="{{ url_for('smart_tech.suppressions_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-trash-alt"></i></span>Suppressions
+            {% if deletion_pending_count > 0 %}
+            <span class="nav-badge ms-auto" style="background:#ef4444;color:#fff;">{{ deletion_pending_count }}</span>
+            {% endif %}
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
+        <a href="{{ url_for('smart_tech.rapport_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-chart-bar"></i></span>Rapport
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
+        <a href="{{ url_for('smart_tech.stats_iles_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-map-marked-alt"></i></span>Stats par île
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
+        <a href="{{ url_for('smart_tech.examen_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-graduation-cap"></i></span>Examen
+        </a>
+        {% endif %}
+    </nav>
+    <div class="st-bottom-row">
+        {% if current_user.role == 'admin' %}
+        <a href="{{ url_for('smart_tech.parametres_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-sliders-h"></i></span>Paramètres
+        </a>
+        {% endif %}
+        <a href="{{ url_for('smart_tech.logout') }}" class="st-nav-item" style="color:rgba(248,81,73,0.75);">
+            <span class="st-nav-icon" style="color:var(--st-red);"><i class="fas fa-sign-out-alt"></i></span>Déconnexion
+        </a>
+    </div>
+</aside>
+
+<!-- ── Main ── -->
+<main class="st-main">
+
+    <!-- Topbar -->
+    <div class="st-topbar">
+        <div>
+            <div class="st-page-title"><i class="fas fa-briefcase me-2" style="color:var(--st-cyan);"></i>Licences Pro</div>
+            <div class="st-page-sub">Validez et imprimez les Licences Professionnelles (taxi, transport, exploitant)</div>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            <button class="mob-menu-btn" onclick="openSidebar()"><i class="fas fa-bars"></i></button>
+            <button id="theme-toggle" class="st-theme-btn" title="Changer le thème">
+                <i class="fas fa-sun" id="theme-icon"></i>
+            </button>
+            {% if current_user.role == 'admin' %}
+            <button onclick="openRapportModal()" style="display:inline-flex;align-items:center;gap:.45rem;background:linear-gradient(135deg,rgba(63,185,80,0.15),rgba(30,120,50,0.1));border:1px solid rgba(63,185,80,0.35);color:var(--st-green);border-radius:8px;padding:.35rem .85rem;font-size:.8rem;font-weight:600;cursor:pointer;transition:all .18s;white-space:nowrap;" onmouseover="this.style.background='linear-gradient(135deg,rgba(63,185,80,0.28),rgba(30,120,50,0.2))'" onmouseout="this.style.background='linear-gradient(135deg,rgba(63,185,80,0.15),rgba(30,120,50,0.1))'">
+                <i class="fas fa-file-alt"></i>Rapport Mensuel Licence Validés
+            </button>
+            {% endif %}
+            <a href="{{ url_for('smart_tech.profil') }}" class="st-user-pill" style="text-decoration:none;">
+                <i class="fas fa-user-circle" style="color:var(--st-cyan);"></i>
+                {{ current_user.full_name or current_user.username }}
+            </a>
+        </div>
+    </div>
+
+    <!-- ── Demandes validées par le DG / En attente d'impression (onglets) ── -->
+    <div class="st-section">
+        <div style="border-bottom:1px solid var(--st-border);">
+            <ul class="nav detail-tabs" id="lp-requests-nav-tabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active d-flex align-items-center gap-2" data-bs-toggle="tab" data-bs-target="#tab-lp-pending" type="button" role="tab">
+                        <i class="fas fa-bell" style="color:var(--st-yellow);"></i>
+                        Validées par le DG — en attente
+                        <span class="badge-count" id="lp-req-count">0</span>
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link d-flex align-items-center gap-2" data-bs-toggle="tab" data-bs-target="#tab-lp-awaiting-print" type="button" role="tab">
+                        <i class="fas fa-print" style="color:var(--st-cyan);"></i>
+                        En attente d'impression
+                        <span class="badge-count" id="lp-awaiting-print-count">0</span>
+                    </button>
+                </li>
+            </ul>
+        </div>
+        <div class="tab-content">
+            <div class="tab-pane show active" id="tab-lp-pending" role="tabpanel" style="padding:1rem 1.4rem;">
+                <div class="hist-search-wrap" style="margin:0 0 0.75rem;">
+                    <i class="fas fa-search hist-search-icon"></i>
+                    <input type="text" id="lp-req-search" placeholder="Nom, N° licence, zone…" oninput="filterLpRequests()" class="hist-search-input">
+                </div>
+                <div id="lp-requests-grid" class="requests-grid">
+                    <div class="requests-empty"><i class="fas fa-spinner fa-spin me-2"></i>Chargement…</div>
+                </div>
+            </div>
+            <div class="tab-pane" id="tab-lp-awaiting-print" role="tabpanel" style="padding:1rem 1.4rem;">
+                <div class="hist-search-wrap" style="margin:0 0 0.75rem;">
+                    <i class="fas fa-search hist-search-icon"></i>
+                    <input type="text" id="lp-awaiting-print-search" placeholder="Nom, N° licence, zone…" oninput="filterLpAwaitingPrint()" class="hist-search-input">
+                </div>
+                <div id="lp-awaiting-print-grid" class="requests-grid">
+                    <div class="requests-empty"><i class="fas fa-spinner fa-spin me-2"></i>Chargement…</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Historique des cartes imprimées validées (admin uniquement) ── -->
+    {% if current_user.role == 'admin' %}
+    <div class="st-section">
+        <div class="st-section-header">
+            <span class="st-section-title"><i class="fas fa-history me-2" style="color:var(--st-green);"></i>Historique des cartes imprimées validées</span>
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <div class="hist-search-wrap">
+                    <i class="fas fa-search hist-search-icon"></i>
+                    <input type="text" id="lp-hist-search" placeholder="Nom, N° licence, zone…" oninput="filterLpHistory()" class="hist-search-input">
+                </div>
+                <input type="date" id="lp-hist-from" class="hist-date-input" onchange="loadLpHistory()">
+                <span class="hist-filter-label">→</span>
+                <input type="date" id="lp-hist-to" class="hist-date-input" onchange="loadLpHistory()">
+                <button class="btn-hist-filter" onclick="resetLpHistRange()">
+                    <i class="fas fa-undo me-1"></i>1 mois
+                </button>
+            </div>
+        </div>
+        <div id="lp-hist-body">
+            <div class="hist-empty"><i class="fas fa-spinner fa-spin me-2"></i>Chargement…</div>
+        </div>
+    </div>
+    {% endif %}
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+(function () {
+    /* ── Theme ── */
+    const html = document.documentElement;
+    const themeBtn  = document.getElementById('theme-toggle');
+    const themeIcon = document.getElementById('theme-icon');
+    function applyTheme(t) {
+        html.setAttribute('data-theme', t);
+        localStorage.setItem('st_theme', t);
+        themeIcon.className = t === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
+    }
+    applyTheme(localStorage.getItem('st_theme') || 'dark');
+    themeBtn.addEventListener('click', () => applyTheme(html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
+
+    /* ── Helpers ── */
+    function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    /* ── Demandes validées par le DG, en attente de validation Smart Tech ── */
+    let _lpPendingData = [];
+
+    function renderLpRequests(reqs) {
+        const grid = document.getElementById('lp-requests-grid');
+        if (!reqs.length) {
+            grid.innerHTML = _lpPendingData.length
+                ? '<div class="requests-empty"><i class="fas fa-search me-2"></i>Aucun résultat pour cette recherche.</div>'
+                : '<div class="requests-empty"><i class="fas fa-check-circle me-2"></i>Aucune demande en attente.</div>';
+            return;
+        }
+        grid.innerHTML = reqs.map(r => {
+            const fullName = esc((r.holder_firstname ? r.holder_firstname + ' ' : '') + r.holder_name);
+            return `
+            <div class="request-card" id="lp-req-card-${r.id}">
+                <div class="request-card-header">
+                    <div class="request-info">
+                        <div class="request-name">${fullName}</div>
+                        <div class="request-num">${esc(r.lp_number)}</div>
+                        <div class="request-meta">
+                            <i class="fas fa-tag me-1"></i>${esc(r.activite_label)} &nbsp;·&nbsp; ${esc(r.zone_activite)}
+                        </div>
+                        <div class="request-meta">
+                            <i class="fas fa-check me-1"></i>Validé par <strong>${esc(r.validated_by)}</strong> le ${esc(r.validated_at)}
+                        </div>
+                    </div>
+                </div>
+                <div class="request-actions">
+                    <button class="btn-validate" id="lp-btn-val-${r.id}" onclick="validateLpRequest(${r.id})">
+                        <i class="fas fa-check"></i> Valider
+                    </button>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    window.filterLpRequests = function () {
+        const q = (document.getElementById('lp-req-search').value || '').toLowerCase().trim();
+        if (!q) { renderLpRequests(_lpPendingData); return; }
+        renderLpRequests(_lpPendingData.filter(r => {
+            const fullName = ((r.holder_firstname || '') + ' ' + r.holder_name).toLowerCase();
+            return fullName.includes(q)
+                || (r.lp_number      || '').toLowerCase().includes(q)
+                || (r.zone_activite  || '').toLowerCase().includes(q);
+        }));
+    };
+
+    window.loadLpRequests = function () {
+        if (!_lpPendingData.length) {
+            document.getElementById('lp-requests-grid').innerHTML =
+                '<div class="requests-empty"><i class="fas fa-spinner fa-spin me-2"></i>Chargement…</div>';
+        }
+        fetch('/smart-tech/api/licences-pro/requests')
+            .then(r => r.ok ? r.json() : [])
+            .then(reqs => {
+                _lpPendingData = reqs;
+                document.getElementById('lp-req-count').textContent = reqs.length;
+                updateNavBadge(reqs.length);
+                filterLpRequests();
+            })
+            .catch(() => {
+                document.getElementById('lp-requests-grid').innerHTML =
+                    '<div class="requests-empty"><i class="fas fa-exclamation-triangle me-2"></i>Erreur de chargement.</div>';
+            });
+    };
+
+    /* ── En attente d'impression (validées par Smart Tech, pas encore imprimées) ── */
+    let _lpAwaitingPrintData = [];
+
+    function renderLpAwaitingPrint(reqs) {
+        const grid = document.getElementById('lp-awaiting-print-grid');
+        if (!reqs.length) {
+            grid.innerHTML = _lpAwaitingPrintData.length
+                ? '<div class="requests-empty"><i class="fas fa-search me-2"></i>Aucun résultat pour cette recherche.</div>'
+                : '<div class="requests-empty"><i class="fas fa-check-circle me-2"></i>Aucune licence pro en attente d\'impression.</div>';
+            return;
+        }
+        grid.innerHTML = reqs.map(r => {
+            const fullName = esc((r.holder_firstname ? r.holder_firstname + ' ' : '') + r.holder_name);
+            return `
+            <div class="request-card" id="lp-awaiting-print-card-${r.id}">
+                <div class="request-card-header">
+                    <div class="request-info">
+                        <div class="request-name">${fullName}</div>
+                        <div class="request-num">${esc(r.lp_number)}</div>
+                        <div class="request-meta">
+                            <i class="fas fa-tag me-1"></i>${esc(r.activite_label)} &nbsp;·&nbsp; ${esc(r.zone_activite)}
+                        </div>
+                        <div class="request-meta">
+                            <i class="fas fa-check me-1"></i>Validé par <strong>${esc(r.smarttech_validated_by)}</strong>
+                        </div>
+                    </div>
+                </div>
+                <div class="request-actions">
+                    <a href="/smart-tech/licences-pro/${r.id}/print" target="_blank" class="btn-print-card" style="flex:1;justify-content:center;">
+                        <i class="fas fa-print"></i> Imprimer
+                    </a>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    window.filterLpAwaitingPrint = function () {
+        const q = (document.getElementById('lp-awaiting-print-search').value || '').toLowerCase().trim();
+        if (!q) { renderLpAwaitingPrint(_lpAwaitingPrintData); return; }
+        renderLpAwaitingPrint(_lpAwaitingPrintData.filter(r => {
+            const fullName = ((r.holder_firstname || '') + ' ' + r.holder_name).toLowerCase();
+            return fullName.includes(q)
+                || (r.lp_number     || '').toLowerCase().includes(q)
+                || (r.zone_activite || '').toLowerCase().includes(q);
+        }));
+    };
+
+    window.loadLpAwaitingPrint = function () {
+        if (!_lpAwaitingPrintData.length) {
+            document.getElementById('lp-awaiting-print-grid').innerHTML =
+                '<div class="requests-empty"><i class="fas fa-spinner fa-spin me-2"></i>Chargement…</div>';
+        }
+        fetch('/smart-tech/api/licences-pro/requests/awaiting-print')
+            .then(r => r.ok ? r.json() : [])
+            .then(reqs => {
+                _lpAwaitingPrintData = reqs;
+                document.getElementById('lp-awaiting-print-count').textContent = reqs.length;
+                filterLpAwaitingPrint();
+            })
+            .catch(() => {
+                document.getElementById('lp-awaiting-print-grid').innerHTML =
+                    '<div class="requests-empty"><i class="fas fa-exclamation-triangle me-2"></i>Erreur de chargement.</div>';
+            });
+    };
+
+    window.validateLpRequest = function (reqId) {
+        const btn = document.getElementById('lp-btn-val-' + reqId);
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'; }
+
+        fetch(`/smart-tech/api/licences-pro/requests/${reqId}/validate`, { method: 'POST' })
+            .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+            .then(({ ok, data }) => {
+                if (ok) {
+                    const card = document.getElementById('lp-req-card-' + reqId);
+                    if (card) card.remove();
+                    _lpPendingData = _lpPendingData.filter(r => r.id !== reqId);
+                    document.getElementById('lp-req-count').textContent = _lpPendingData.length;
+                    updateNavBadge(_lpPendingData.length);
+                    loadLpAwaitingPrint();
+                } else {
+                    alert(data.error || 'Erreur.');
+                    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-check"></i> Valider'; }
+                }
+            })
+            .catch(() => { alert('Erreur réseau.'); if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-check"></i> Valider'; } });
+    };
+
+    function updateNavBadge(count) {
+        var b = document.getElementById('nav-lp-badge');
+        if (!b) return;
+        b.textContent = count;
+        b.style.display = count > 0 ? '' : 'none';
+    }
+
+    /* ══════════════════════════════════════════
+       Historique des cartes imprimées validées
+    ══════════════════════════════════════════ */
+    function toInputDate(d) {
+        const y  = d.getFullYear();
+        const m  = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${dd}`;
+    }
+    function inputToApiDate(val) {
+        if (!val) return '';
+        const [y, m, d] = val.split('-');
+        return `${d}/${m}/${y}`;
+    }
+
+    window.resetLpHistRange = function resetLpHistRange() {
+        const today    = new Date();
+        const monthAgo = new Date(today);
+        monthAgo.setMonth(monthAgo.getMonth() - 1);
+        document.getElementById('lp-hist-from').value = toInputDate(monthAgo);
+        document.getElementById('lp-hist-to').value   = toInputDate(today);
+        loadLpHistory();
+    };
+
+    var _lpHistData = [];
+
+    function renderLpHistTable(reqs) {
+        const body = document.getElementById('lp-hist-body');
+        if (!reqs.length) {
+            body.innerHTML = '<div class="hist-empty"><i class="fas fa-inbox me-2"></i>Aucune licence pro validée sur cette période.</div>';
+            return;
+        }
+        body.innerHTML = `<div class="table-responsive">
+        <table class="hist-table">
+            <thead><tr>
+                <th>N° Licence</th>
+                <th>Titulaire</th>
+                <th>Activité</th>
+                <th>Zone</th>
+                <th>Validé par SmartDev</th>
+                <th>Date validation</th>
+                <th>Statut</th>
+            </tr></thead>
+            <tbody>${reqs.map(r => {
+                const fullName = esc((r.holder_firstname ? r.holder_firstname + ' ' : '') + r.holder_name);
+                const statusBadge = r.status === 'printed'
+                    ? `<span style="font-size:0.72rem;background:rgba(16,185,129,0.2);color:#10b981;padding:2px 8px;border-radius:12px;"><i class="fas fa-print me-1"></i>Imprimé</span>`
+                    : `<a href="/smart-tech/licences-pro/${r.id}/print" target="_blank" class="btn-print-card">
+                         <i class="fas fa-print"></i>Imprimer
+                       </a>`;
+                return `<tr>
+                    <td><span class="hist-num">${esc(r.lp_number)}</span></td>
+                    <td style="font-weight:600;">${fullName}</td>
+                    <td style="font-size:0.78rem;opacity:.7;">${esc(r.activite_label)}</td>
+                    <td style="font-size:0.78rem;opacity:.7;">${esc(r.zone_activite)}</td>
+                    <td><span class="hist-badge"><i class="fas fa-check"></i>${esc(r.smarttech_validated_by)}</span></td>
+                    <td style="font-size:0.78rem;white-space:nowrap;">${esc(r.smarttech_validated_at)}</td>
+                    <td>${statusBadge}</td>
+                </tr>`;
+            }).join('')}</tbody>
+        </table></div>`;
+    }
+
+    window.filterLpHistory = function () {
+        const q = (document.getElementById('lp-hist-search').value || '').toLowerCase().trim();
+        if (!q) { renderLpHistTable(_lpHistData); return; }
+        renderLpHistTable(_lpHistData.filter(r => {
+            const fullName = ((r.holder_firstname || '') + ' ' + r.holder_name).toLowerCase();
+            return fullName.includes(q)
+                || (r.lp_number             || '').toLowerCase().includes(q)
+                || (r.zone_activite         || '').toLowerCase().includes(q)
+                || (r.smarttech_validated_by || '').toLowerCase().includes(q);
+        }));
+    };
+
+    window.loadLpHistory = function () {
+        const from = inputToApiDate(document.getElementById('lp-hist-from').value);
+        const to   = inputToApiDate(document.getElementById('lp-hist-to').value);
+        const body = document.getElementById('lp-hist-body');
+        body.innerHTML = '<div class="hist-empty"><i class="fas fa-spinner fa-spin me-2"></i>Chargement…</div>';
+        document.getElementById('lp-hist-search').value = '';
+
+        let url = '/smart-tech/api/licences-pro/requests/history';
+        const params = [];
+        if (from) params.push('from=' + encodeURIComponent(from));
+        if (to)   params.push('to='   + encodeURIComponent(to));
+        if (params.length) url += '?' + params.join('&');
+
+        fetch(url)
+            .then(r => r.ok ? r.json() : [])
+            .then(reqs => { _lpHistData = reqs; renderLpHistTable(reqs); })
+            .catch(() => {
+                body.innerHTML = '<div class="hist-empty"><i class="fas fa-exclamation-triangle me-2"></i>Erreur de chargement.</div>';
+            });
+    };
+
+    {% if current_user.role == 'admin' %}
+    (function initLpHistory() {
+        const today    = new Date();
+        const monthAgo = new Date(today);
+        monthAgo.setMonth(monthAgo.getMonth() - 1);
+        document.getElementById('lp-hist-from').value = toInputDate(monthAgo);
+        document.getElementById('lp-hist-to').value   = toInputDate(today);
+        loadLpHistory();
+    })();
+    {% endif %}
+
+    /* ── Poll toutes les 20s (léger — pas de requête si l'onglet est caché) ── */
+    setInterval(function () {
+        if (document.hidden) return;
+        loadLpRequests();
+        loadLpAwaitingPrint();
+    }, 40000);
+
+    /* ── Init ── */
+    loadLpRequests();
+    loadLpAwaitingPrint();
+
+    /* ── Mobile sidebar ── */
+    window.openSidebar  = () => { document.querySelector('.st-sidebar').classList.add('mob-open'); document.getElementById('mob-overlay').classList.add('active'); };
+    window.closeSidebar = () => { document.querySelector('.st-sidebar').classList.remove('mob-open'); document.getElementById('mob-overlay').classList.remove('active'); };
+    document.querySelectorAll('.st-nav-item').forEach(a => a.addEventListener('click', closeSidebar));
+})();
+
+/* ══════════════════════════════════════════
+   RAPPORT MENSUEL LICENCE PRO VALIDÉS
+══════════════════════════════════════════ */
+window.openRapportModal = function() {
+    const today = new Date();
+    const m = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
+    document.getElementById('rapport-input-month').value = m;
+    document.getElementById('rapport-stats').style.display = 'none';
+    document.getElementById('rapport-islands-section').style.display = 'none';
+    document.getElementById('rapport-table-section').style.display = 'none';
+    document.getElementById('rapport-empty').style.display = 'none';
+    document.getElementById('rapport-btn-print').style.display = 'none';
+    const modal = new bootstrap.Modal(document.getElementById('rapportModal'));
+    modal.show();
+    loadRapport();
+};
+
+function fmtNumR(n) { return Number(n).toLocaleString('fr-FR'); }
+function fmtNowR() {
+    const now = new Date();
+    return now.toLocaleDateString('fr-FR') + ' à ' + now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'});
+}
+
+window.loadRapport = async function() {
+    const month = document.getElementById('rapport-input-month').value;
+    if (!month) return;
+    document.getElementById('rapport-stats').style.display = 'none';
+    document.getElementById('rapport-islands-section').style.display = 'none';
+    document.getElementById('rapport-table-section').style.display = 'none';
+    document.getElementById('rapport-empty').style.display = 'none';
+    document.getElementById('rapport-btn-print').style.display = 'none';
+    document.getElementById('rapport-sub').textContent = 'Chargement…';
+
+    const res = await fetch('/smart-tech/api/rapport-mensuel-licences-pro?month=' + month, {credentials: 'same-origin'});
+    if (!res.ok) { alert('Erreur de chargement.'); return; }
+    const d = await res.json();
+
+    document.getElementById('rapport-sub').textContent = 'Licences Pro validées — ' + d.month;
+    document.getElementById('rs-total').textContent  = d.nb_total;
+    document.getElementById('rs-amount').textContent = fmtNumR(d.total_amount) + ' FC';
+    document.getElementById('rapport-stats').style.display = 'flex';
+
+    if (!d.rows.length) {
+        document.getElementById('rapport-empty').style.display = 'block';
+        return;
+    }
+
+    document.getElementById('rapport-tbody').innerHTML = d.rows.map(r => {
+        const fullName = (r.holder_firstname ? r.holder_firstname + ' ' : '') + r.holder_name;
+        const statusPill = r.status === 'printed'
+            ? `<span style="font-size:.7rem;background:rgba(63,185,80,0.13);color:#3fb950;border:1px solid rgba(63,185,80,0.28);padding:.2em .6em;border-radius:12px;">Imprimé</span>`
+            : `<span style="font-size:.7rem;background:rgba(0,212,255,0.13);color:#00d4ff;border:1px solid rgba(0,212,255,0.28);padding:.2em .6em;border-radius:12px;">Validé</span>`;
+        return `<tr>
+            <td style="font-size:.77rem;font-weight:600;">${r.lp_number}</td>
+            <td>${fullName}</td>
+            <td style="font-size:.77rem;opacity:.6;">${r.activite_label || '—'}</td>
+            <td style="font-size:.77rem;opacity:.6;">${r.zone_activite || '—'}</td>
+            <td style="font-size:.77rem;opacity:.6;">${r.smarttech_validated_by}</td>
+            <td style="font-size:.74rem;opacity:.55;white-space:nowrap;">${r.smarttech_validated_at}</td>
+            <td>${statusPill}</td>
+            <td style="text-align:right;font-weight:600;">${fmtNumR(r.unit_price)}</td>
+        </tr>`;
+    }).join('');
+    document.getElementById('rapport-count').textContent = d.nb_total + ' licences pro';
+    document.getElementById('rapport-table-section').style.display = 'block';
+
+    const islandColors = {'Grande Comore':'#00d4ff','Anjouan':'#3fb950','Moheli':'#f0b429'};
+    document.getElementById('rapport-islands').innerHTML = (d.islands_breakdown || []).map(i =>
+        `<div style="display:flex;align-items:center;justify-content:space-between;padding:.45rem .8rem;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);gap:.5rem;">
+            <span style="font-size:.8rem;font-weight:600;color:${islandColors[i.island]||'#e6edf3'};">${i.island}</span>
+            <span style="font-size:.85rem;font-weight:700;color:#e6edf3;">${i.count} <span style="font-size:.72rem;font-weight:400;opacity:.55;">licences</span></span>
+            <span style="font-size:.8rem;color:var(--st-green);font-weight:600;">${fmtNumR(i.amount)} FC</span>
+        </div>`
+    ).join('');
+    document.getElementById('rapport-islands-section').style.display = 'block';
+
+    document.getElementById('pd-month').textContent     = d.month;
+    document.getElementById('pd-generated').textContent = fmtNowR();
+    document.getElementById('pd-total-count').textContent = d.nb_total + ' licences pro';
+    document.getElementById('pd-unit-price').textContent  = fmtNumR(d.unit_price) + ' FC / licence';
+    document.getElementById('pd-total').textContent       = fmtNumR(d.total_amount) + ' FC';
+    document.getElementById('pd-islands-tbody').innerHTML = (d.islands_breakdown || []).map(i =>
+        `<tr><td>${i.island}</td><td style="text-align:center;">${i.count}</td><td style="text-align:right;">${fmtNumR(i.amount)}</td></tr>`
+    ).join('');
+    document.getElementById('pd-tbody').innerHTML = d.rows.map(r => {
+        const fullName = (r.holder_firstname ? r.holder_firstname + ' ' : '') + r.holder_name;
+        return `<tr>
+            <td>${r.lp_number}</td>
+            <td>${fullName}</td>
+            <td>${r.holder_island || '—'}</td>
+            <td>${r.activite_label || '—'}</td>
+            <td>${r.zone_activite || '—'}</td>
+            <td>${r.smarttech_validated_by}</td>
+            <td>${r.smarttech_validated_at}</td>
+            <td style="text-align:right;">${fmtNumR(r.unit_price)}</td>
+        </tr>`;
+    }).join('');
+
+    document.getElementById('rapport-btn-print').style.display = 'inline-flex';
+};
+
+window.printRapport = function() {
+    const content = document.getElementById('print-rapport-doc').innerHTML;
+    const win = window.open('', '_blank', 'width=950,height=750');
+    win.document.write(`<!DOCTYPE html>
+<html lang="fr"><head>
+<meta charset="UTF-8">
+<title>Rapport Mensuel Licence Pro</title>
+<style>
+  *{box-sizing:border-box;}
+  body{font-family:'Segoe UI',Arial,sans-serif;margin:0;padding:14mm 16mm;background:#fff;color:#000;font-size:11pt;}
+  .pd-header{text-align:center;margin-bottom:8mm;}
+  .pd-org{font-size:14pt;font-weight:800;letter-spacing:.5px;margin-bottom:2px;}
+  .pd-sub{font-size:9.5pt;color:#555;margin-bottom:6mm;}
+  .pd-title{font-size:13pt;font-weight:700;border-top:2px solid #000;border-bottom:2px solid #000;padding:4px 0;margin:0 0 6mm;text-align:center;}
+  .pd-meta{display:flex;justify-content:space-between;font-size:9.5pt;margin-bottom:5mm;}
+  .pd-table{width:100%;border-collapse:collapse;margin-bottom:6mm;}
+  .pd-table th{border:1px solid #aaa;padding:5px 8px;font-size:9pt;background:#eee;text-align:left;}
+  .pd-table td{border:1px solid #aaa;padding:5px 8px;font-size:9pt;}
+  .pd-totals{font-size:10.5pt;margin-bottom:8mm;}
+  .pd-totals-row{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #ddd;}
+  .pd-totals-row.grand{font-weight:800;font-size:12pt;border-bottom:2px solid #000;border-top:2px solid #000;padding:5px 0;margin-top:3px;}
+  .pd-signatures{margin-top:10mm;display:grid;grid-template-columns:1fr 1fr;gap:10mm;}
+  .pd-sig-box{border:1px solid #aaa;border-radius:4px;padding:8px 10px;min-height:32mm;}
+  .pd-sig-label{font-size:8.5pt;font-weight:600;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4mm;border-bottom:1px solid #ccc;padding-bottom:4px;}
+  .pd-sig-line{border-bottom:1px solid #888;margin-top:18mm;}
+  .pd-footer-note{margin-top:8mm;font-size:8pt;color:#666;text-align:center;border-top:1px solid #ddd;padding-top:4mm;}
+  @media print{@page{margin:12mm 14mm;}}
+</style>
+</head><body>
+${content}
+<script>window.onload=function(){window.print();window.close();};<\/script>
+</body></html>`);
+    win.document.close();
+};
+</script>
+
+<!-- ── Rapport Mensuel Modal ── -->
+<div class="modal fade" id="rapportModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content rm-content">
+            <div class="modal-header rm-header">
+                <div>
+                    <div class="rm-title"><i class="fas fa-file-alt me-2" style="color:var(--st-green);"></i>Rapport Mensuel Licence Pro Validés</div>
+                    <div class="rm-sub" id="rapport-sub">—</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" style="filter:var(--bs-btn-close-filter,none);"></button>
+            </div>
+            <div class="modal-body rm-body">
+                <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin-bottom:1.2rem;">
+                    <label class="rm-label">Mois :</label>
+                    <input type="month" id="rapport-input-month" class="hist-date-input" style="border-radius:8px;padding:.38rem .65rem;">
+                    <button onclick="loadRapport()" class="rm-gen-btn">
+                        <i class="fas fa-sync-alt me-1"></i>Générer
+                    </button>
+                    <button id="rapport-btn-print" onclick="printRapport()" class="rm-print-btn">
+                        <i class="fas fa-print"></i>Imprimer
+                    </button>
+                </div>
+                <div id="rapport-stats" style="display:none;gap:.75rem;flex-wrap:wrap;margin-bottom:1.2rem;">
+                    <div class="rm-stat rm-stat-cyan">
+                        <div class="rm-stat-label">Total validées</div>
+                        <div style="font-size:1.35rem;font-weight:700;color:var(--st-cyan);" id="rs-total">0</div>
+                    </div>
+                    <div class="rm-stat rm-stat-green">
+                        <div class="rm-stat-label">Montant total</div>
+                        <div style="font-size:1.1rem;font-weight:700;color:var(--st-green);" id="rs-amount">—</div>
+                    </div>
+                </div>
+                <div id="rapport-islands-section" style="display:none;margin-bottom:1.2rem;">
+                    <div style="font-size:.78rem;font-weight:600;color:rgba(255,255,255,0.55);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.5rem;"><i class="fas fa-map-marked-alt me-1"></i>Répartition par île</div>
+                    <div id="rapport-islands" style="display:flex;flex-direction:column;gap:.4rem;"></div>
+                </div>
+                <div id="rapport-table-section" style="display:none;" class="rm-table-wrap">
+                    <div class="rm-table-hd">
+                        <span class="rm-table-title"><i class="fas fa-list me-2" style="color:var(--st-cyan);"></i>Détail</span>
+                        <span class="rm-table-count" id="rapport-count"></span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="hist-table">
+                            <thead><tr>
+                                <th>N° Licence</th>
+                                <th>Titulaire</th>
+                                <th>Activité</th>
+                                <th>Zone</th>
+                                <th>Validé par</th>
+                                <th>Date validation</th>
+                                <th>Statut</th>
+                                <th style="text-align:right;">Montant (FC)</th>
+                            </tr></thead>
+                            <tbody id="rapport-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div id="rapport-empty" class="rm-empty" style="display:none;">
+                    <i class="fas fa-briefcase fa-2x" style="opacity:.3;display:block;margin-bottom:.75rem;"></i>
+                    Aucune licence pro validée ce mois-là.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Print document (hidden on screen, visible on print) ── -->
+<div id="print-rapport-doc" style="display:none;">
+    <div class="pd-header">
+        <div class="pd-org">SMART DEVELOPMENT</div>
+        <div class="pd-sub">Système de Gestion des Licences Professionnelles — SIGVA</div>
+        <div class="pd-title">RAPPORT MENSUEL DES LICENCES PRO VALIDÉES</div>
+    </div>
+    <div class="pd-meta">
+        <span><strong>Mois :</strong> <span id="pd-month">—</span></span>
+        <span><strong>Généré le :</strong> <span id="pd-generated">—</span></span>
+    </div>
+    <div style="font-size:10pt;font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3mm;">Répartition par île</div>
+    <table class="pd-table" style="margin-bottom:6mm;">
+        <thead><tr>
+            <th style="width:50%;">Île</th>
+            <th style="width:25%;text-align:center;">Nb licences</th>
+            <th style="width:25%;text-align:right;">Montant (FC)</th>
+        </tr></thead>
+        <tbody id="pd-islands-tbody"></tbody>
+    </table>
+    <div style="font-size:10pt;font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3mm;">Détail des licences</div>
+    <table class="pd-table">
+        <thead><tr>
+            <th style="width:13%;">N° Licence</th>
+            <th style="width:20%;">Titulaire</th>
+            <th style="width:12%;">Île</th>
+            <th style="width:13%;">Activité</th>
+            <th style="width:12%;">Zone</th>
+            <th style="width:14%;">Validé par</th>
+            <th style="width:12%;">Date validation</th>
+            <th style="width:10%;text-align:right;">Montant (FC)</th>
+        </tr></thead>
+        <tbody id="pd-tbody"></tbody>
+    </table>
+    <div class="pd-totals">
+        <div class="pd-totals-row"><span>Licences pro validées</span><span id="pd-total-count">—</span></div>
+        <div class="pd-totals-row"><span>Prix unitaire</span><span id="pd-unit-price">—</span></div>
+        <div class="pd-totals-row grand"><span>TOTAL À PERCEVOIR</span><span id="pd-total">—</span></div>
+    </div>
+    <div class="pd-signatures">
+        <div class="pd-sig-box">
+            <div class="pd-sig-label">Responsable Smart Development</div>
+            <div style="font-size:9pt;margin-bottom:2mm;">Nom &amp; Prénom :</div>
+            <div class="pd-sig-line"></div>
+            <div style="font-size:8pt;margin-top:3mm;">Signature &amp; Cachet</div>
+        </div>
+        <div class="pd-sig-box">
+            <div class="pd-sig-label">Autorité de contrôle</div>
+            <div style="font-size:9pt;margin-bottom:2mm;">Nom &amp; Prénom :</div>
+            <div class="pd-sig-line"></div>
+            <div style="font-size:8pt;margin-top:3mm;">Signature &amp; Cachet</div>
+        </div>
+    </div>
+    <div class="pd-footer-note">
+        Ce document atteste des licences professionnelles validées par Smart Development pour le mois indiqué et du montant correspondant dû.
+    </div>
+</div>
+</body>
+</html>

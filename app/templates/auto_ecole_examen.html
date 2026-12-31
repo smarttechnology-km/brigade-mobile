@@ -38,13 +38,14 @@
           <tr>
             <th style="width:56px;"></th>
             <th>Question</th>
+            <th>Thème</th>
             <th>Bonne réponse</th>
             <th>Statut</th>
             <th class="text-end">Actions</th>
           </tr>
         </thead>
         <tbody id="aeq-tbody">
-          <tr><td colspan="5" class="text-center text-muted py-4">Chargement...</td></tr>
+          <tr><td colspan="6" class="text-center text-muted py-4">Chargement...</td></tr>
         </tbody>
       </table>
     </div>
@@ -87,6 +88,16 @@
               </button>
             </div>
           </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Thème</label>
+          <select id="aeq-theme" class="form-select">
+            <option value="">— Sélectionnez un thème —</option>
+            {% for t in exam_themes %}
+            <option value="{{ t }}">{{ t }}</option>
+            {% endfor %}
+          </select>
         </div>
 
         <label class="form-label fw-semibold">Réponses — sélectionnez la bonne</label>
@@ -188,7 +199,7 @@ function aeqRender() {
   document.getElementById('aeq-count').textContent = filtered.length + ' question' + (filtered.length === 1 ? '' : 's');
   const tbody = document.getElementById('aeq-tbody');
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">' + (aeqActiveTab === 'pending' ? 'Aucune question en attente de validation.' : 'Aucune question.') + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">' + (aeqActiveTab === 'pending' ? 'Aucune question en attente de validation.' : 'Aucune question.') + '</td></tr>';
     document.getElementById('aeq-pagination').style.display = 'none';
     return;
   }
@@ -204,6 +215,7 @@ function aeqRender() {
     return `<tr>
       <td>${thumb}</td>
       <td style="max-width:420px;">${aeqEsc(q.question_text)}</td>
+      <td><span class="small text-muted">${aeqEsc(q.theme || '—')}</span></td>
       <td><span class="badge bg-success">${q.correct_option.toUpperCase()}</span> ${aeqEsc(correctText)}</td>
       <td>${aeqStatusBadge(q)}</td>
       <td class="text-end">
@@ -225,6 +237,7 @@ function aeqResetForm() {
   document.getElementById('aeq-img-remove-btn').style.display = 'none';
   document.getElementById('aeq-img-file').value = '';
   document.getElementById('aeq-form-error').textContent = '';
+  document.getElementById('aeq-theme').value = '';
   aeqImageFile = null;
   aeqImageRemoved = false;
   ['a','b','c','d'].forEach(o => document.getElementById('aeq-option-' + o).value = '');
@@ -239,6 +252,7 @@ function aeqOpenModal(questionId) {
       title.textContent = 'Modifier la question';
       document.getElementById('aeq-id').value = q.id;
       document.getElementById('aeq-text').value = q.question_text;
+      document.getElementById('aeq-theme').value = q.theme || '';
       const radio = document.getElementById('aeq-correct-' + q.correct_option);
       if (radio) radio.checked = true;
       if (q.image_url) {
@@ -289,6 +303,7 @@ function aeqSave() {
 
   const formData = new FormData();
   formData.append('question_text', document.getElementById('aeq-text').value.trim());
+  formData.append('theme', document.getElementById('aeq-theme').value);
   ['a','b','c','d'].forEach(o => formData.append('option_' + o, document.getElementById('aeq-option-' + o).value.trim()));
   formData.append('correct_option', correct ? correct.value : '');
   if (aeqImageFile) formData.append('image', aeqImageFile);

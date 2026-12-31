@@ -58,6 +58,7 @@
             <tr>
               <th style="width:56px;"></th>
               <th>Question</th>
+              <th>Thème</th>
               <th>Bonne réponse</th>
               <th>Statut</th>
               <th>Soumis par</th>
@@ -65,7 +66,7 @@
             </tr>
           </thead>
           <tbody id="exam-q-tbody">
-            <tr><td colspan="6" class="text-center text-muted py-4">Chargement...</td></tr>
+            <tr><td colspan="7" class="text-center text-muted py-4">Chargement...</td></tr>
           </tbody>
         </table>
       </div>
@@ -110,6 +111,16 @@
           </div>
         </div>
 
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Thème</label>
+          <select id="eq-theme" class="form-select">
+            <option value="">— Sélectionnez un thème —</option>
+            {% for t in exam_themes %}
+            <option value="{{ t }}">{{ t }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
         <label class="form-label fw-semibold">Réponses — sélectionnez la bonne</label>
         <div class="form-text mb-2 mt-0">Chaque réponse peut avoir sa propre image intégrée (ex : panneaux à comparer).</div>
         <div class="d-flex flex-column gap-2 mb-2">
@@ -142,7 +153,7 @@
 
 <!-- ── Modal — Paramètres de l'examen (DG) ── -->
 <div class="modal fade" id="examSettingsModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+  <div class="modal-dialog modal-dialog-centered modal-xl">
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title"><i class="fas fa-cog me-2"></i>Paramètres de l'examen</h5>
@@ -159,39 +170,67 @@
         </ul>
 
         <div id="es-tab-general">
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Nombre de questions par session</label>
-            <input type="number" min="1" id="es-questions-per-exam" class="form-control">
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Minimum de bonnes réponses pour réussir</label>
-            <input type="number" min="1" id="es-min-correct" class="form-control">
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Durée de la session (minutes)</label>
-            <input type="number" min="1" id="es-duration" class="form-control">
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Date de l'examen</label>
-            <input type="date" id="es-exam-date" class="form-control">
-            <div class="form-text">La page DrivingTest n'est accessible aux candidats que si une date est renseignée ici. Changer la date génère automatiquement un nouveau lien.</div>
-          </div>
-          <div class="mb-3" id="es-link-wrap" style="display:none;">
-            <label class="form-label fw-semibold">Lien de l'examen (DrivingTest)</label>
-            <div class="input-group">
-              <input type="text" id="es-link" class="form-control font-monospace small" readonly>
-              <button type="button" class="btn btn-outline-secondary" onclick="copyExamLink()" title="Copier"><i class="fas fa-copy"></i></button>
+          <div class="row g-4">
+            <div class="col-lg-7">
+              <div class="card border-0 bg-light h-100">
+                <div class="card-body">
+                  <label class="form-label fw-semibold mb-1">Questions par thème (par candidat)</label>
+                  <div class="form-text mb-3 mt-0">Le total (plafonné à 40) détermine le nombre de questions par session.</div>
+                  <div class="row row-cols-1 row-cols-md-2 g-3" id="es-theme-counts">
+                    {% for t in exam_themes %}
+                    <div class="col">
+                      <label class="form-label small text-muted mb-1 d-block" for="es-theme-input-{{ loop.index0 }}">{{ t }}</label>
+                      <input type="number" min="0" step="1" class="form-control es-theme-input" id="es-theme-input-{{ loop.index0 }}" data-theme="{{ t }}" value="0" oninput="esUpdateThemeTotal()">
+                    </div>
+                    {% endfor %}
+                  </div>
+                  <hr>
+                  <div class="d-flex align-items-center justify-content-between px-1">
+                    <span class="fw-semibold">Total questions / session</span>
+                    <span class="fs-5 fw-bold" id="es-theme-total">0 / 40</span>
+                  </div>
+                  <div id="es-theme-deficits" class="mt-2"></div>
+                </div>
+              </div>
             </div>
-            <button type="button" class="btn btn-sm btn-outline-danger mt-2" onclick="regenerateExamLink()">
-              <i class="fas fa-rotate me-1"></i>Régénérer le lien (invalide l'ancien)
-            </button>
+
+            <div class="col-lg-5">
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Minimum de bonnes réponses pour réussir</label>
+                <input type="number" min="1" id="es-min-correct" class="form-control">
+              </div>
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Durée de la session (minutes)</label>
+                <input type="number" min="1" id="es-duration" class="form-control">
+              </div>
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Date de l'examen</label>
+                <input type="date" id="es-exam-date" class="form-control">
+                <div class="form-text">La page DrivingTest n'est accessible aux candidats que si une date est renseignée ici. Changer la date génère automatiquement un nouveau lien.</div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Heure d'ouverture</label>
+                <input type="time" id="es-exam-open-time" class="form-control">
+                <div class="form-text">Les candidats ne peuvent commencer l'examen qu'à partir de cette heure, le jour J. Laissez vide pour une ouverture à minuit (00:00).</div>
+              </div>
+              <div class="mb-3" id="es-link-wrap" style="display:none;">
+                <label class="form-label fw-semibold">Lien de l'examen (DrivingTest)</label>
+                <div class="input-group">
+                  <input type="text" id="es-link" class="form-control font-monospace small" readonly>
+                  <button type="button" class="btn btn-outline-secondary" onclick="copyExamLink()" title="Copier"><i class="fas fa-copy"></i></button>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-danger mt-2" onclick="regenerateExamLink()">
+                  <i class="fas fa-rotate me-1"></i>Régénérer le lien (invalide l'ancien)
+                </button>
+              </div>
+              <span id="es-form-error" class="text-danger small"></span>
+            </div>
           </div>
-          <span id="es-form-error" class="text-danger small"></span>
         </div>
 
         <div id="es-tab-import" style="display:none;">
           <p class="text-muted small">
-            Importez plusieurs questions à la fois depuis un fichier CSV (colonnes : <code>question_text, option_a, option_b, option_c, option_d, correct_option</code>).
+            Importez plusieurs questions à la fois depuis un fichier CSV (colonnes : <code>question_text, theme, option_a, option_b, option_c, option_d, correct_option</code>). Le thème doit être l'un des 8 thèmes officiels (orthographe exacte).
             Les photos ne sont pas importées ici — ajoutez-les ensuite question par question depuis la liste.
           </p>
           <button type="button" class="btn btn-sm btn-outline-secondary mb-3" onclick="downloadExamCsvTemplate()">
@@ -254,9 +293,36 @@ function loadExamSettingsStatus() {
         '<div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body py-3"><div class="small text-muted">Questions / session</div><div class="fs-5 fw-bold">' + s.questions_per_exam + '</div></div></div></div>' +
         '<div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body py-3"><div class="small text-muted">Seuil de réussite</div><div class="fs-5 fw-bold">' + s.min_correct_to_pass + ' / ' + s.questions_per_exam + '</div></div></div></div>' +
         '<div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body py-3"><div class="small text-muted">Durée de session</div><div class="fs-5 fw-bold">' + s.session_duration_minutes + ' min</div></div></div></div>' +
-        '<div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body py-3"><div class="small text-muted">Date de l\'examen</div><div class="fs-5 fw-bold">' + (s.exam_date ? s.exam_date.split('-').reverse().join('/') : '<span class="text-danger">Non définie</span>') + '</div></div></div></div>';
+        '<div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body py-3"><div class="small text-muted">Date d\'ouverture</div><div class="fs-5 fw-bold">' + (s.exam_date ? s.exam_date.split('-').reverse().join('/') + ' à ' + (s.exam_open_time || '00:00') : '<span class="text-danger">Non définie</span>') + '</div></div></div></div>';
+      var oldDeficitWrap = document.getElementById('exam-status-deficit-wrap');
+      if (oldDeficitWrap) oldDeficitWrap.remove();
+      if (s.theme_deficits && Object.keys(s.theme_deficits).length) {
+        row.insertAdjacentHTML('afterend', '<div class="col-12" id="exam-status-deficit-wrap"></div>');
+        document.getElementById('exam-status-deficit-wrap').innerHTML = '<div class="alert alert-warning small mb-0"><i class="fas fa-triangle-exclamation me-1"></i>Certains thèmes n\'ont pas assez de questions actives pour composer l\'examen — ' +
+          Object.keys(s.theme_deficits).map(function (t) { return examEsc(t) + ' (' + s.theme_deficits[t] + ' manquante(s))'; }).join(', ') + '.</div>';
+      }
     })
     .catch(function () {});
+}
+
+function esUpdateThemeTotal() {
+  var total = 0;
+  document.querySelectorAll('.es-theme-input').forEach(function (inp) {
+    total += parseInt(inp.value, 10) || 0;
+  });
+  var totalEl = document.getElementById('es-theme-total');
+  totalEl.textContent = total + ' / 40';
+  totalEl.classList.toggle('text-danger', total > 40);
+  return total;
+}
+
+function renderExamThemeDeficits(deficits) {
+  var wrap = document.getElementById('es-theme-deficits');
+  var themes = Object.keys(deficits || {});
+  if (!themes.length) { wrap.innerHTML = ''; return; }
+  wrap.innerHTML = '<div class="alert alert-warning small mb-0"><div class="fw-semibold mb-1"><i class="fas fa-triangle-exclamation me-1"></i>Questions actives insuffisantes :</div><ul class="mb-0 ps-3">' +
+    themes.map(function (t) { return '<li>' + examEsc(t) + ' : ' + deficits[t] + ' question(s) manquante(s)</li>'; }).join('') +
+    '</ul></div>';
 }
 
 function renderExamLink(s) {
@@ -271,11 +337,16 @@ function openExamSettings() {
     .then(function (r) { return r.json(); })
     .then(function (s) {
       examSettings = s;
-      document.getElementById('es-questions-per-exam').value = s.questions_per_exam;
+      document.querySelectorAll('.es-theme-input').forEach(function (inp) {
+        inp.value = (s.theme_counts && s.theme_counts[inp.dataset.theme]) || 0;
+      });
+      esUpdateThemeTotal();
       document.getElementById('es-min-correct').value = s.min_correct_to_pass;
       document.getElementById('es-duration').value = s.session_duration_minutes;
       document.getElementById('es-exam-date').value = s.exam_date || '';
+      document.getElementById('es-exam-open-time').value = (s.exam_open_time && s.exam_open_time !== '00:00') ? s.exam_open_time : '';
       document.getElementById('es-form-error').textContent = '';
+      renderExamThemeDeficits(s.theme_deficits || {});
       renderExamLink(s);
       document.getElementById('es-import-file').value = '';
       document.getElementById('es-import-result').innerHTML = '';
@@ -294,8 +365,8 @@ function esSwitchTab(tab) {
 }
 
 function downloadExamCsvTemplate() {
-  var header = 'question_text,option_a,option_b,option_c,option_d,correct_option';
-  var example = '"Que signifie un feu rouge ?","Avancer","S\'arrêter","Ralentir","Klaxonner",b';
+  var header = 'question_text,theme,option_a,option_b,option_c,option_d,correct_option';
+  var example = '"Que signifie un feu rouge ?","Signalisation et Panneaux","Avancer","S\'arrêter","Ralentir","Klaxonner",b';
   var csv = header + '\n' + example + '\n';
   var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   var url = URL.createObjectURL(blob);
@@ -383,11 +454,21 @@ function showExamToast(msg, type) {
 function saveExamSettings() {
   var errEl = document.getElementById('es-form-error');
   errEl.textContent = '';
+
+  var themeCounts = {};
+  document.querySelectorAll('.es-theme-input').forEach(function (inp) {
+    themeCounts[inp.dataset.theme] = parseInt(inp.value, 10) || 0;
+  });
+  var total = esUpdateThemeTotal();
+  if (total > 40) { errEl.textContent = 'Le total des questions par thème ne peut pas dépasser 40.'; return; }
+  if (total <= 0) { errEl.textContent = 'Configurez au moins une question pour un thème.'; return; }
+
   var payload = {
-    questions_per_exam: document.getElementById('es-questions-per-exam').value,
+    theme_counts: themeCounts,
     min_correct_to_pass: document.getElementById('es-min-correct').value,
     session_duration_minutes: document.getElementById('es-duration').value,
     exam_date: document.getElementById('es-exam-date').value,
+    exam_open_time: document.getElementById('es-exam-open-time').value,
   };
   fetch('/api/exam/settings', {
     method: 'PUT',
@@ -398,6 +479,8 @@ function saveExamSettings() {
     .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
     .then(function (res) {
       if (!res.ok) { errEl.textContent = res.data.error || 'Erreur'; return; }
+      examSettings = res.data;
+      renderExamThemeDeficits(res.data.theme_deficits || {});
       bootstrap.Modal.getInstance(document.getElementById('examSettingsModal'))?.hide();
       loadExamSettingsStatus();
     })
@@ -430,7 +513,7 @@ function renderExamQuestions() {
 
   var tbody = document.getElementById('exam-q-tbody');
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">' + (examActiveTab === 'pending' ? 'Aucune question en attente de validation.' : 'Aucune question enregistrée.') + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">' + (examActiveTab === 'pending' ? 'Aucune question en attente de validation.' : 'Aucune question enregistrée.') + '</td></tr>';
     document.getElementById('exam-q-pagination').style.display = 'none';
     return;
   }
@@ -456,6 +539,7 @@ function renderExamQuestions() {
     return '<tr>' +
       '<td>' + thumb + '</td>' +
       '<td style="max-width:420px;">' + examEsc(q.question_text) + '</td>' +
+      '<td><span class="small text-muted">' + examEsc(q.theme || '—') + '</span></td>' +
       '<td><span class="badge bg-success">' + q.correct_option.toUpperCase() + '</span> ' + examEsc(correctText) + correctThumb + '</td>' +
       '<td>' + statusBadge + '</td>' +
       '<td>' + submittedCell + '</td>' +
@@ -522,6 +606,7 @@ function resetExamQuestionForm() {
   document.getElementById('eq-img-remove-btn').style.display = 'none';
   document.getElementById('eq-img-file').value = '';
   document.getElementById('eq-form-error').textContent = '';
+  document.getElementById('eq-theme').value = '';
   examImageFile = null;
   examImageRemoved = false;
 
@@ -546,6 +631,7 @@ function openQuestionModal(questionId) {
       title.innerHTML = '<i class="fas fa-file-circle-question me-2"></i>Modifier la question';
       document.getElementById('eq-id').value = q.id;
       document.getElementById('eq-text').value = q.question_text;
+      document.getElementById('eq-theme').value = q.theme || '';
       var radio = document.getElementById('eq-correct-' + q.correct_option);
       if (radio) radio.checked = true;
       if (q.image_url) {
@@ -633,6 +719,7 @@ function saveExamQuestion() {
 
   var fd = new FormData();
   fd.append('question_text', document.getElementById('eq-text').value.trim());
+  fd.append('theme', document.getElementById('eq-theme').value);
   fd.append('option_a', document.getElementById('eq-option-a').value.trim());
   fd.append('option_b', document.getElementById('eq-option-b').value.trim());
   fd.append('option_c', document.getElementById('eq-option-c').value.trim());

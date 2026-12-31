@@ -373,23 +373,43 @@
         {% endif %}
 {% if current_user.role in ['admin', 'employe'] %}
         <a href="{{ url_for('smart_tech.licences_page') }}" class="st-nav-item">
-            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Licences
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Permis
             <span class="nav-badge" id="nav-lic-badge" style="{{ "" if pending_count > 0 else "display:none;" }}">{{ pending_count }}</span>
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'employe', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'employe'] %}
+        <a href="{{ url_for('smart_tech.licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Licences Pro
+            <span class="nav-badge" id="nav-lp-badge" style="{{ '' if licence_pro_pending_count > 0 else 'display:none;' }}">{{ licence_pro_pending_count }}</span>
+        </a>
+        {% endif %}
+        {% if current_user.role == 'comptable' %}
+        <a href="{{ url_for('smart_tech.rapport_journalier_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier QR
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_journalier_vt_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier VT
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_permis_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Rapport Mensuel Permis
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Rapport Mensuel Licence Pro
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'employe', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.assurance_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-shield-alt"></i></span>Agence Assurance
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.subscriptions_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-file-invoice-dollar"></i></span>Abonnements
         </a>
         <a href="{{ url_for('smart_tech.depenses_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-receipt"></i></span>Dépenses
         </a>
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'comptable'] %}
         <a href="{{ url_for('smart_tech.stock_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-boxes-stacked"></i></span>Stock
         </a>
@@ -398,7 +418,7 @@
             <span class="st-nav-icon"><i class="fas fa-cash-register"></i></span>Recettes
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.employes_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-users"></i></span>Employés
         </a>
@@ -421,7 +441,7 @@
             <span class="st-nav-icon"><i class="fas fa-map-marked-alt"></i></span>Stats par île
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.examen_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-graduation-cap"></i></span>Examen
         </a>
@@ -487,7 +507,7 @@
     </div>
 
     <!-- ── Accès rapide : Abonnements + Dépenses ── -->
-    {% if current_user.role == 'admin' %}
+    {% if current_user.role in ['admin', 'secretaire'] %}
     <div class="row g-3 mb-4">
 
         <!-- Abonnements par type -->
@@ -723,8 +743,8 @@
             .catch(function() {});
     }
 
-    setInterval(checkForUpdates, 15000);
-    setInterval(function() { if (!document.hidden) refreshAll(); }, 60000); /* safety-net */
+    setInterval(checkForUpdates, 30000);
+    setInterval(function() { if (!document.hidden) refreshAll(); }, 120000); /* safety-net */
     document.addEventListener('visibilitychange', function() { if (!document.hidden) { checkForUpdates(); } });
     window.addEventListener('focus', function() { refreshAll(); });
 })();
@@ -767,12 +787,12 @@
                 if (d.pending_count === 0 && d.vt_pending_count === 0) {
                     if (_pollLicBadgeTimer) { clearInterval(_pollLicBadgeTimer); _pollLicBadgeTimer = null; }
                 } else if (!_pollLicBadgeTimer) {
-                    _pollLicBadgeTimer = setInterval(pollLicBadge, 60000);
+                    _pollLicBadgeTimer = setInterval(pollLicBadge, 120000);
                 }
             }).catch(function(){});
     }
     pollLicBadge();
-    _pollLicBadgeTimer = setInterval(pollLicBadge,60000);
+    _pollLicBadgeTimer = setInterval(pollLicBadge, 120000);
     document.addEventListener('visibilitychange', function() { if (!document.hidden) pollLicBadge(); });
     window.addEventListener('focus', pollLicBadge);
 })();

@@ -246,23 +246,43 @@
         {% endif %}
 {% if current_user.role in ['admin', 'employe'] %}
         <a href="{{ url_for('smart_tech.licences_page') }}" class="st-nav-item">
-            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Licences
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Permis
             <span class="nav-badge" id="nav-lic-badge" style="{{ "" if pending_count > 0 else "display:none;" }}">{{ pending_count }}</span>
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'employe', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'employe'] %}
+        <a href="{{ url_for('smart_tech.licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Licences Pro
+            <span class="nav-badge" id="nav-lp-badge" style="{{ '' if licence_pro_pending_count > 0 else 'display:none;' }}">{{ licence_pro_pending_count }}</span>
+        </a>
+        {% endif %}
+        {% if current_user.role == 'comptable' %}
+        <a href="{{ url_for('smart_tech.rapport_journalier_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier QR
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_journalier_vt_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier VT
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_permis_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Rapport Mensuel Permis
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Rapport Mensuel Licence Pro
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'employe', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.assurance_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-shield-alt"></i></span>Agence Assurance
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.subscriptions_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-file-invoice-dollar"></i></span>Abonnements
         </a>
         <a href="{{ url_for('smart_tech.depenses_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-receipt"></i></span>Dépenses
         </a>
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'comptable'] %}
         <a href="{{ url_for('smart_tech.stock_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-boxes-stacked"></i></span>Stock
         </a>
@@ -271,7 +291,7 @@
             <span class="st-nav-icon"><i class="fas fa-cash-register"></i></span>Recettes
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.employes_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-users"></i></span>Employés
         </a>
@@ -294,7 +314,7 @@
             <span class="st-nav-icon"><i class="fas fa-map-marked-alt"></i></span>Stats par île
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.examen_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-graduation-cap"></i></span>Examen
         </a>
@@ -407,11 +427,11 @@
             </div>
         </div>
 
-        <!-- ── Tarif Licences ── -->
+        <!-- ── Tarif Permis ── -->
         <div class="col-12 col-lg-4 d-flex flex-column">
             <div class="param-card flex-grow-1">
                 <div class="param-card-title">
-                    <i class="fas fa-id-card" style="color:var(--st-green);"></i>Tarif Licences
+                    <i class="fas fa-id-card" style="color:var(--st-green);"></i>Tarif Permis
                 </div>
 
                 <div class="mb-3">
@@ -419,6 +439,15 @@
                     <div class="input-group">
                         <input type="number" id="license-print-price" class="form-control" min="0" step="100"
                                value="{{ license_print_price }}" placeholder="0">
+                        <span class="input-group-text">FC</span>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Prix d'impression d'une Licence Professionnelle</label>
+                    <div class="input-group">
+                        <input type="number" id="licence-pro-print-price" class="form-control" min="0" step="100"
+                               value="{{ licence_pro_print_price }}" placeholder="0">
                         <span class="input-group-text">FC</span>
                     </div>
                 </div>
@@ -568,9 +597,14 @@
                         <div class="price-hint">Total abonnements + dépenses sur 12 mois</div>
                     </div>
                     <div>
-                        <label class="form-label">Licences imprimées / an</label>
+                        <label class="form-label">Permis imprimés / an</label>
                         <input type="number" id="sim-licenses-per-year" class="form-control" min="0" step="1" value="{{ sim_licenses_per_year|default(0) }}" placeholder="0">
                         <div class="price-hint">Cartes biométriques imprimées × tarif d'impression</div>
+                    </div>
+                    <div>
+                        <label class="form-label">Licences Pro imprimées / an</label>
+                        <input type="number" id="sim-licence-pro-per-year" class="form-control" min="0" step="1" value="{{ sim_licence_pro_per_year|default(0) }}" placeholder="0">
+                        <div class="price-hint">Licences professionnelles imprimées × tarif d'impression</div>
                     </div>
                     <div>
                         <label class="form-label">Taux assurance du parc national (%) <span style="color:var(--st-yellow);font-size:.68rem;">(commission)</span></label>
@@ -623,8 +657,12 @@
                             <div class="sim-sum-val" style="color:var(--st-cyan);" id="res-total-qr">—</div>
                         </div>
                         <div class="sim-sum-card">
-                            <div class="sim-sum-label">dont Licences</div>
+                            <div class="sim-sum-label">dont Permis</div>
                             <div class="sim-sum-val" style="color:var(--st-purple);" id="res-total-lic">—</div>
+                        </div>
+                        <div class="sim-sum-card">
+                            <div class="sim-sum-label">dont Licences Pro</div>
+                            <div class="sim-sum-val" style="color:var(--st-orange);" id="res-total-lp">—</div>
                         </div>
                         <div class="sim-sum-card">
                             <div class="sim-sum-label">dont Commissions</div>
@@ -657,19 +695,20 @@
                     <div class="sim-table-wrap">
                         <table class="sim-table">
                             <colgroup>
-                                <col style="width:6%">
-                                <col style="width:7%">
-                                <col style="width:7%">
+                                <col style="width:5.5%">
+                                <col style="width:6.5%">
+                                <col style="width:6.5%">
+                                <col style="width:7.5%">
+                                <col style="width:5.5%">
+                                <col style="width:7.5%">
                                 <col style="width:8%">
-                                <col style="width:6%">
+                                <col style="width:7.5%">
+                                <col style="width:7.5%">
                                 <col style="width:8%">
-                                <col style="width:9%">
-                                <col style="width:8%">
-                                <col style="width:9%">
-                                <col style="width:8%">
-                                <col style="width:8%">
-                                <col style="width:8%">
-                                <col style="width:8%">
+                                <col style="width:7.5%">
+                                <col style="width:7.5%">
+                                <col style="width:7.5%">
+                                <col style="width:7.5%">
                             </colgroup>
                             <thead>
                                 <tr>
@@ -680,7 +719,8 @@
                                     <th>Taux</th>
                                     <th>Rev. Activation</th>
                                     <th>Rev. Renouvellement</th>
-                                    <th>Rev. Licences</th>
+                                    <th>Rev. Permis</th>
+                                    <th>Rev. Licence Pro</th>
                                     <th>Rev. Commissions</th>
                                     <th>Rev. Total</th>
                                     <th>Dépenses</th>
@@ -724,11 +764,12 @@
     /* ── Save prices ── */
     window.saveLicensePrice = function(){
         const price      = parseFloat(document.getElementById('license-print-price').value)  || 0;
+        const lpPrice     = parseFloat(document.getElementById('licence-pro-print-price').value) || 0;
         const commission = parseFloat(document.getElementById('insurance-commission').value) || 0;
         fetch('/smart-tech/api/parametres', {
             method: 'PUT',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({license_print_price: price, insurance_commission: commission})
+            body: JSON.stringify({license_print_price: price, licence_pro_print_price: lpPrice, insurance_commission: commission})
         })
         .then(r => r.json())
         .then(d => {
@@ -801,6 +842,7 @@
             act:  parseFloat(document.getElementById('activation-price').value)    || 0,
             ren:  parseFloat(document.getElementById('renewal-price').value)       || 0,
             lic:  parseFloat(document.getElementById('license-print-price').value) || 0,
+            lp:   parseFloat(document.getElementById('licence-pro-print-price').value) || 0,
             comm: parseFloat(document.getElementById('insurance-commission').value)|| 0,
         };
     }
@@ -814,6 +856,7 @@
             sim_churn_rate:        parseFloat(document.getElementById('sim-churn-rate').value)      || 0,
             sim_annual_expenses:   parseInt(document.getElementById('sim-annual-expenses').value)   || 0,
             sim_licenses_per_year: parseInt(document.getElementById('sim-licenses-per-year').value) || 0,
+            sim_licence_pro_per_year: parseInt(document.getElementById('sim-licence-pro-per-year').value) || 0,
             sim_insurance_rate:    parseFloat(document.getElementById('sim-insurance-rate').value)  || 0,
             sim_years:           parseInt(document.getElementById('sim-years').value)           || 5,
         };
@@ -881,10 +924,11 @@
         const churnRate     = Math.min(50,  Math.max(0, parseFloat(document.getElementById('sim-churn-rate').value)     || 0));
         const annualExp     = Math.max(0, parseFloat(document.getElementById('sim-annual-expenses').value) || 0);
         const licPerYear    = Math.max(0, parseInt(document.getElementById('sim-licenses-per-year').value) || 0);
+        const lpPerYear     = Math.max(0, parseInt(document.getElementById('sim-licence-pro-per-year').value) || 0);
         const insuranceRate = Math.min(100, Math.max(0, parseFloat(document.getElementById('sim-insurance-rate').value) || 0));
         const years         = Math.min(20, Math.max(1, parseInt(document.getElementById('sim-years').value) || 5));
 
-        let totalRev = 0, totalExp = 0, cumNet = 0, totalLicRev = 0, totalCommRev = 0, totalQRRev = 0;
+        let totalRev = 0, totalExp = 0, cumNet = 0, totalLicRev = 0, totalLpRev = 0, totalCommRev = 0, totalQRRev = 0;
         const rows = [];
 
         const existingActivated = Math.round(existing * initRate / 100);
@@ -915,16 +959,18 @@
                 renRev     = renewCount * prices.ren;
             }
             const licRev  = licPerYear * prices.lic;
+            const lpRev   = lpPerYear * prices.lp;
             const commRev = Math.round(activePool * insuranceRate / 100) * prices.comm;
-            const yearRev = actRev + renRev + licRev + commRev;
+            const yearRev = actRev + renRev + licRev + lpRev + commRev;
             const netY    = yearRev - annualExp;
             cumNet       += netY;
             totalRev     += yearRev;
             totalExp     += annualExp;
             totalLicRev  += licRev;
+            totalLpRev   += lpRev;
             totalCommRev += commRev;
             totalQRRev   += actRev + renRev;
-            rows.push({ y, actCount, churnLoss, renewPool, rateY, actRev, renRev, licRev, commRev, yearRev, netY, cumNet, isLaunch: y === 1 });
+            rows.push({ y, actCount, churnLoss, renewPool, rateY, actRev, renRev, licRev, lpRev, commRev, yearRev, netY, cumNet, isLaunch: y === 1 });
         }
 
         const totalProfit = totalRev - totalExp;
@@ -935,6 +981,7 @@
         document.getElementById('res-total-rev').textContent   = fmt(totalRev);
         document.getElementById('res-total-qr').textContent    = fmt(totalQRRev);
         document.getElementById('res-total-lic').textContent   = fmt(totalLicRev);
+        document.getElementById('res-total-lp').textContent    = fmt(totalLpRev);
         document.getElementById('res-total-comm').textContent  = fmt(totalCommRev);
         document.getElementById('res-total-exp').textContent   = fmt(totalExp);
 
@@ -989,6 +1036,7 @@
                 '<td class="col-pos">' + fmt(r.actRev) + '</td>' +
                 '<td class="col-pos">' + fmt(r.renRev) + '</td>' +
                 '<td style="color:var(--st-purple);">' + fmt(r.licRev) + '</td>' +
+                '<td style="color:var(--st-orange);">' + fmt(r.lpRev) + '</td>' +
                 '<td style="color:var(--st-yellow);">' + fmt(r.commRev) + '</td>' +
                 '<td class="col-pos"><strong>' + fmt(r.yearRev) + '</strong></td>' +
                 '<td class="col-neg">' + fmt(annualExp) + '</td>' +
@@ -1160,12 +1208,12 @@
                 if (d.pending_count === 0 && d.vt_pending_count === 0) {
                     if (_pollLicBadgeTimer) { clearInterval(_pollLicBadgeTimer); _pollLicBadgeTimer = null; }
                 } else if (!_pollLicBadgeTimer) {
-                    _pollLicBadgeTimer = setInterval(pollLicBadge, 60000);
+                    _pollLicBadgeTimer = setInterval(pollLicBadge, 120000);
                 }
             }).catch(function(){});
     }
     pollLicBadge();
-    _pollLicBadgeTimer = setInterval(pollLicBadge,60000);
+    _pollLicBadgeTimer = setInterval(pollLicBadge, 120000);
     document.addEventListener('visibilitychange', function() { if (!document.hidden) pollLicBadge(); });
     window.addEventListener('focus', pollLicBadge);
 })();

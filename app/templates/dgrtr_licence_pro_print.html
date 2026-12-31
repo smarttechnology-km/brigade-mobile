@@ -364,7 +364,15 @@ body {
   .lp-page-verso { page-break-before: always; }
   @page { size: 148mm 105mm; margin: 0; }
 }
+{% if readonly %}
+/* Consultation seule — l'impression se fait désormais côté Smart Tech */
+.toolbar { display: none !important; }
+@media print { html { display: none !important; } }
+{% endif %}
 </style>
+{% if readonly %}
+<script>window.print = function () {};</script>
+{% endif %}
 </head>
 <body>
 
@@ -501,6 +509,9 @@ function waitForImages() {
 }
 
 function doPrint() {
+  {% if readonly %}
+  return; // Consultation seule — l'impression se fait côté Smart Tech.
+  {% endif %}
   Promise.all([
     fetch('/api/licence-pro/{{ req.id }}/mark-printed', {
       method: 'POST',

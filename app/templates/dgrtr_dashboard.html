@@ -944,30 +944,35 @@ function computeExpiry(issueDate, type) {
   return d.toISOString().split('T')[0];
 }
 
-var _lastDossiersHash = '';
+var _lastListKey = null;
 
 function loadDossiers(silent) {
-  Promise.all([
-    fetch('/api/dossiers-permis?status=en_cours,rejete').then(function(r){ return r.json(); }),
-    fetch('/api/dossiers-permis').then(function(r){ return r.json(); }),
-  ])
-  .then(function(results) {
-    var newHash = JSON.stringify(results[0]);
-    var changed = newHash !== _lastDossiersHash;
-    _lastDossiersHash = newHash;
-    allDossiers = results[0];
-    var allData  = results[1];
-    updateStats(allData, allDossiers);
-    if (!silent || changed) filterDossiers();
-    updateRealtimeDot(true);
-  })
-  .catch(function() {
-    if (!silent) {
-      document.getElementById('dossiers-list').innerHTML =
-        '<div class="col-12 text-danger text-center py-4">Erreur de chargement.</div>';
-    }
-    updateRealtimeDot(false);
-  });
+  fetch('/api/dossiers-permis/stats').then(function(r){ return r.json(); })
+    .then(function(stats) {
+      updateStats(stats, allDossiers);
+      updateRealtimeDot(true);
+
+      // En polling silencieux, ne retélécharge la liste complète (lourde) que si
+      // quelque chose a réellement changé depuis le dernier cycle — évite de
+      // reconstruire/renvoyer tous les dossiers en_cours/rejete toutes les 30s
+      // quand rien n'a bougé, ce qui compte vite avec plusieurs comptes ouverts.
+      if (silent && stats.list_key === _lastListKey) return;
+      _lastListKey = stats.list_key;
+
+      return fetch('/api/dossiers-permis?status=en_cours,rejete').then(function(r){ return r.json(); })
+        .then(function(data) {
+          allDossiers = data;
+          updateStats(stats, allDossiers);
+          filterDossiers();
+        });
+    })
+    .catch(function() {
+      if (!silent) {
+        document.getElementById('dossiers-list').innerHTML =
+          '<div class="col-12 text-danger text-center py-4">Erreur de chargement.</div>';
+      }
+      updateRealtimeDot(false);
+    });
 }
 
 var _realtimeInterval = null;
@@ -992,11 +997,11 @@ function updateRealtimeDot(ok) {
   lbl.textContent = 'Mis à jour ' + hh + ':' + mm + ':' + ss;
 }
 
-function updateStats(allData, activeData) {
-  document.getElementById('stat-total').textContent   = allData.length;
+function updateStats(stats, activeData) {
+  document.getElementById('stat-total').textContent   = stats.total;
   document.getElementById('stat-encours').textContent = activeData.filter(function(d){ return d.status === 'en_cours'; }).length;
   document.getElementById('stat-rejete').textContent  = activeData.filter(function(d){ return d.status === 'rejete'; }).length;
-  document.getElementById('stat-complet').textContent = allData.filter(function(d){ return d.status === 'complet'; }).length;
+  document.getElementById('stat-complet').textContent = stats.complet;
 }
 
 var currentView = localStorage.getItem('dgrtr_view') || 'grid';

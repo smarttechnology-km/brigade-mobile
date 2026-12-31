@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart Development — Licences</title>
+    <title>Smart Development — Permis</title>
     <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -370,23 +370,43 @@
         {% endif %}
 {% if current_user.role in ['admin', 'employe'] %}
         <a href="{{ url_for('smart_tech.licences_page') }}" class="st-nav-item active">
-            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Licences
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Permis
             <span class="nav-badge" id="nav-lic-badge" style="{{ '' if pending_count > 0 else 'display:none;' }}">{{ pending_count }}</span>
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'employe', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'employe'] %}
+        <a href="{{ url_for('smart_tech.licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Licences Pro
+            <span class="nav-badge" id="nav-lp-badge" style="{{ '' if licence_pro_pending_count > 0 else 'display:none;' }}">{{ licence_pro_pending_count }}</span>
+        </a>
+        {% endif %}
+        {% if current_user.role == 'comptable' %}
+        <a href="{{ url_for('smart_tech.rapport_journalier_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier QR
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_journalier_vt_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier VT
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_permis_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Rapport Mensuel Permis
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Rapport Mensuel Licence Pro
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'employe', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.assurance_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-shield-alt"></i></span>Agence Assurance
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.subscriptions_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-file-invoice-dollar"></i></span>Abonnements
         </a>
         <a href="{{ url_for('smart_tech.depenses_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-receipt"></i></span>Dépenses
         </a>
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'comptable'] %}
         <a href="{{ url_for('smart_tech.stock_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-boxes-stacked"></i></span>Stock
         </a>
@@ -395,7 +415,7 @@
             <span class="st-nav-icon"><i class="fas fa-cash-register"></i></span>Recettes
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.employes_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-users"></i></span>Employés
         </a>
@@ -418,7 +438,7 @@
             <span class="st-nav-icon"><i class="fas fa-map-marked-alt"></i></span>Stats par île
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.examen_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-graduation-cap"></i></span>Examen
         </a>
@@ -442,7 +462,7 @@
     <!-- Topbar -->
     <div class="st-topbar">
         <div>
-            <div class="st-page-title"><i class="fas fa-id-card me-2" style="color:var(--st-cyan);"></i>Licences — Cartes biométriques</div>
+            <div class="st-page-title"><i class="fas fa-id-card me-2" style="color:var(--st-cyan);"></i>Permis — Cartes biométriques</div>
             <div class="st-page-sub">Gérez les demandes d'impression et imprimez les cartes</div>
         </div>
         <div class="d-flex align-items-center gap-3">
@@ -531,8 +551,8 @@
         </div>
     </div>
 
-    <!-- ── Section 2 : Historique des cartes imprimées validées (admin + employe) ── -->
-    {% if current_user.role in ['admin', 'employe'] %}
+    <!-- ── Section 2 : Historique des cartes imprimées validées (admin uniquement) ── -->
+    {% if current_user.role == 'admin' %}
     <div class="st-section">
         <div class="st-section-header">
             <span class="st-section-title"><i class="fas fa-history me-2" style="color:var(--st-green);"></i>Historique des cartes imprimées validées</span>
@@ -748,7 +768,7 @@
                     _pendingReqData = _pendingReqData.filter(r => r.id !== reqId);
                     document.getElementById('req-count').textContent = _pendingReqData.length;
                     loadAwaitingPrint();
-                    {% if current_user.role in ['admin', 'employe'] %}loadStats(); loadHistory();{% endif %}
+                    {% if current_user.role in ['admin', 'employe'] %}loadStats();{% endif %}{% if current_user.role == 'admin' %}loadHistory();{% endif %}
                 } else {
                     alert(data.error || 'Erreur.');
                     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-check"></i> Valider'; }
@@ -909,7 +929,7 @@
             });
     };
 
-    {% if current_user.role in ['admin', 'employe'] %}
+    {% if current_user.role == 'admin' %}
     // Init history with default range (last month)
     (function initHistory() {
         const today    = new Date();
@@ -971,7 +991,7 @@
                     _licLastKey = key;
                     loadRequests();
                     loadAwaitingPrint();
-                    {% if current_user.role in ['admin', 'employe'] %}loadStats(); loadHistory();{% endif %}
+                    {% if current_user.role in ['admin', 'employe'] %}loadStats();{% endif %}{% if current_user.role == 'admin' %}loadHistory();{% endif %}
                     lastRefresh = Date.now();
                 }
                 /* Rien en attente (Licences + Visite Technique) : on arrête les requêtes
@@ -980,8 +1000,8 @@
                     if (_licPollTimer) { clearInterval(_licPollTimer); _licPollTimer = null; }
                     if (_licSafetyTimer) { clearInterval(_licSafetyTimer); _licSafetyTimer = null; }
                 } else {
-                    if (!_licPollTimer) { _licPollTimer = setInterval(checkLicUpdates, 15000); }
-                    if (!_licSafetyTimer) { _licSafetyTimer = setInterval(licSafetyRefresh, 60000); }
+                    if (!_licPollTimer) { _licPollTimer = setInterval(checkLicUpdates, 30000); }
+                    if (!_licSafetyTimer) { _licSafetyTimer = setInterval(licSafetyRefresh, 120000); }
                 }
             })
             .catch(function() {});
@@ -1003,8 +1023,8 @@
     loadAwaitingPrint();
     lastRefresh = Date.now();
     checkLicUpdates(); /* initialise la clé et le badge immédiatement */
-    _licPollTimer = setInterval(checkLicUpdates, 15000);
-    _licSafetyTimer = setInterval(licSafetyRefresh, 60000);
+    _licPollTimer = setInterval(checkLicUpdates, 30000);
+    _licSafetyTimer = setInterval(licSafetyRefresh, 120000);
     document.addEventListener('visibilitychange', function() { if (!document.hidden) checkLicUpdates(); });
     window.addEventListener('focus', checkLicUpdates);
     document.addEventListener('visibilitychange', function() { if (!document.hidden) checkLicUpdates(); });
@@ -1177,7 +1197,7 @@ ${content}
                 <!-- Controls -->
                 <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin-bottom:1.2rem;">
                     <label class="rm-label">Mois :</label>
-                    <input type="month" id="rapport-input-month" class="hist-date-input" onchange="loadRapport()" style="border-radius:8px;padding:.38rem .65rem;">
+                    <input type="month" id="rapport-input-month" class="hist-date-input" style="border-radius:8px;padding:.38rem .65rem;">
                     <button onclick="loadRapport()" class="rm-gen-btn">
                         <i class="fas fa-sync-alt me-1"></i>Générer
                     </button>

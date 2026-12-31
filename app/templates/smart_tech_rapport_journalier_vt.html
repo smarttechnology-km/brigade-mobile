@@ -59,6 +59,14 @@
         .btn-load{background:linear-gradient(135deg,rgba(0,212,255,0.18),rgba(0,128,255,0.14));border:1px solid rgba(0,212,255,0.3);color:var(--st-cyan);border-radius:8px;padding:.4rem 1rem;font-size:.83rem;font-weight:600;cursor:pointer;transition:all .18s;}
         .btn-load:hover{background:linear-gradient(135deg,rgba(0,212,255,0.28),rgba(0,128,255,0.22));border-color:var(--st-cyan);}
         .btn-print{background:linear-gradient(135deg,rgba(63,185,80,0.18),rgba(30,120,50,0.14));border:1px solid rgba(63,185,80,0.35);color:var(--st-green);border-radius:8px;padding:.4rem 1rem;font-size:.83rem;font-weight:600;cursor:pointer;transition:all .18s;display:inline-flex;align-items:center;gap:.4rem;}
+        .mode-toggle{display:flex;border:1px solid rgba(255,255,255,0.12);border-radius:8px;overflow:hidden;}
+        .mode-btn{background:transparent;border:none;color:rgba(255,255,255,0.5);padding:.4rem .9rem;font-size:.83rem;font-weight:600;cursor:pointer;transition:all .18s;}
+        .mode-btn:not(:last-child){border-right:1px solid rgba(255,255,255,0.12);}
+        .mode-btn:hover{color:rgba(255,255,255,0.8);}
+        .mode-btn.active{background:rgba(0,212,255,0.14);color:var(--st-cyan);}
+        html[data-theme="light"] .mode-toggle{border-color:rgba(0,0,0,0.15);}
+        html[data-theme="light"] .mode-btn{color:rgba(0,0,0,0.45);border-color:rgba(0,0,0,0.15);}
+        html[data-theme="light"] .mode-btn.active{background:rgba(0,149,179,0.12);color:#0095b3;}
         .btn-print:hover{background:linear-gradient(135deg,rgba(63,185,80,0.28),rgba(30,120,50,0.22));border-color:var(--st-green);}
 
         /* Stat cards */
@@ -182,23 +190,43 @@
         {% endif %}
 {% if current_user.role in ['admin', 'employe'] %}
         <a href="{{ url_for('smart_tech.licences_page') }}" class="st-nav-item">
-            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Licences
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Permis
             <span class="nav-badge" id="nav-lic-badge" style="{{ "" if pending_count > 0 else "display:none;" }}">{{ pending_count }}</span>
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'employe', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'employe'] %}
+        <a href="{{ url_for('smart_tech.licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Licences Pro
+            <span class="nav-badge" id="nav-lp-badge" style="{{ '' if licence_pro_pending_count > 0 else 'display:none;' }}">{{ licence_pro_pending_count }}</span>
+        </a>
+        {% endif %}
+        {% if current_user.role == 'comptable' %}
+        <a href="{{ url_for('smart_tech.rapport_journalier_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier QR
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_journalier_vt_page') }}" class="st-nav-item active">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier VT
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_permis_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Rapport Mensuel Permis
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Rapport Mensuel Licence Pro
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'employe', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.assurance_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-shield-alt"></i></span>Agence Assurance
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.subscriptions_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-file-invoice-dollar"></i></span>Abonnements
         </a>
         <a href="{{ url_for('smart_tech.depenses_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-receipt"></i></span>Dépenses
         </a>
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'comptable'] %}
         <a href="{{ url_for('smart_tech.stock_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-boxes-stacked"></i></span>Stock
         </a>
@@ -207,7 +235,7 @@
             <span class="st-nav-icon"><i class="fas fa-cash-register"></i></span>Recettes
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.employes_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-users"></i></span>Employés
         </a>
@@ -230,7 +258,7 @@
             <span class="st-nav-icon"><i class="fas fa-map-marked-alt"></i></span>Stats par île
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.examen_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-graduation-cap"></i></span>Examen
         </a>
@@ -260,7 +288,7 @@
         <div class="d-flex align-items-center gap-3">
             <button class="mob-menu-btn" id="mob-menu-btn" onclick="openSidebar()" title="Menu"><i class="fas fa-bars"></i></button>
             <button id="theme-toggle" class="st-theme-btn"><i class="fas fa-sun" id="theme-icon"></i></button>
-            <a href="{{ url_for('smart_tech.visite_technique_page') }}" class="btn-back-nav">
+            <a href="{{ url_for('smart_tech.dashboard') if current_user.role == 'comptable' else url_for('smart_tech.visite_technique_page') }}" class="btn-back-nav">
                 <i class="fas fa-arrow-left"></i>Visite Technique
             </a>
             <a href="{{ url_for('smart_tech.profil') }}" class="st-user-pill" style="text-decoration:none;">
@@ -271,7 +299,7 @@
     </div>
 
     <!-- Island tabs (admin/secretaire only) -->
-    {% if current_user.role in ['admin', 'secretaire'] %}
+    {% if current_user.role in ['admin', 'secretaire', 'comptable'] %}
     <div class="island-tabs" id="island-tabs">
         <button class="island-tab active" data-island="" onclick="setIsland(this)">Toutes les îles</button>
         <button class="island-tab" data-island="Grande Comore" onclick="setIsland(this)">Grande Comore</button>
@@ -282,8 +310,13 @@
 
     <!-- Date picker bar -->
     <div class="period-bar">
-        <label class="label-muted" style="font-size:.83rem;">Date :</label>
+        <div class="mode-toggle">
+            <button type="button" class="mode-btn active" data-mode="day" onclick="setMode('day', this)">Jour</button>
+            <button type="button" class="mode-btn" data-mode="month" onclick="setMode('month', this)">Mois</button>
+        </div>
+        <label class="label-muted" id="period-label" style="font-size:.83rem;">Date :</label>
         <input type="date" id="input-date" class="st-form-ctrl" value="{{ today }}">
+        <input type="month" id="input-month" class="st-form-ctrl" value="{{ current_month }}" style="display:none;">
         <button class="btn-load" onclick="loadReport()"><i class="fas fa-sync-alt me-1"></i>Générer</button>
         <button class="btn-print" id="btn-print" onclick="window.print()" style="display:none;">
             <i class="fas fa-print"></i>Imprimer
@@ -332,10 +365,10 @@
             <table class="table">
                 <thead>
                     <tr>
-                        <th>Heure</th>
+                        <th id="th-time">Heure</th>
                         <th>Immatriculation</th>
                         <th>Propriétaire</th>
-                        {% if current_user.role in ['admin', 'secretaire'] %}<th>Île</th>{% endif %}
+                        {% if current_user.role in ['admin', 'secretaire', 'comptable'] %}<th>Île</th>{% endif %}
                         <th>Durée</th>
                         <th class="text-end">Montant (FC)</th>
                         <th>Validé par</th>
@@ -361,17 +394,17 @@
         <div class="pd-header">
             <div class="pd-org">SMART DEVELOPMENT</div>
             <div class="pd-sub">Système de Gestion des Visites Techniques — SIGVA</div>
-            <div class="pd-title">RAPPORT JOURNALIER DE VALIDATION VISITE TECHNIQUE</div>
+            <div class="pd-title" id="pd-title">RAPPORT JOURNALIER DE VALIDATION VISITE TECHNIQUE</div>
         </div>
         <div class="pd-meta">
-            <span><strong>Date :</strong> <span id="pd-date">—</span></span>
+            <span><strong id="pd-date-label">Date :</strong> <span id="pd-date">—</span></span>
             <span><strong>Généré le :</strong> <span id="pd-generated">—</span></span>
         </div>
 
         <table class="pd-table" id="pd-table">
             <thead>
                 <tr>
-                    <th style="width:10%;">Heure</th>
+                    <th style="width:10%;" id="pd-th-time">Heure</th>
                     <th style="width:18%;">Immatriculation</th>
                     <th style="width:28%;">Propriétaire</th>
                     <th style="width:16%;">Durée</th>
@@ -447,10 +480,11 @@ function fmtNow() {
     return now.toLocaleDateString('fr-FR') + ' à ' + now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'});
 }
 
-const SHOW_ISLAND = {{ 'true' if current_user.role in ['admin', 'secretaire'] else 'false' }};
+const SHOW_ISLAND = {{ 'true' if current_user.role in ['admin', 'secretaire', 'comptable'] else 'false' }};
 
 let _lastData = null;
 let _selectedIsland = '';
+let _mode = 'day';
 
 function setIsland(btn) {
     document.querySelectorAll('.island-tab').forEach(t => t.classList.remove('active'));
@@ -459,23 +493,44 @@ function setIsland(btn) {
     loadReport();
 }
 
+function setMode(mode, btn) {
+    _mode = mode;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('input-date').style.display = mode === 'day' ? 'inline-block' : 'none';
+    document.getElementById('input-month').style.display = mode === 'month' ? 'inline-block' : 'none';
+    document.getElementById('period-label').textContent = mode === 'day' ? 'Date :' : 'Mois :';
+    loadReport();
+}
+
 async function loadReport() {
-    const day = document.getElementById('input-date').value;
-    if (!day) return;
+    let url;
+    if (_mode === 'month') {
+        const month = document.getElementById('input-month').value;
+        if (!month) return;
+        url = '/smart-tech/api/rapport-journalier-vt?month=' + month;
+    } else {
+        const day = document.getElementById('input-date').value;
+        if (!day) return;
+        url = '/smart-tech/api/rapport-journalier-vt?date=' + day;
+    }
 
     document.getElementById('stats-row').style.setProperty('display', 'none', 'important');
     document.getElementById('table-section').style.display = 'none';
     document.getElementById('empty-state').style.display = 'none';
     document.getElementById('btn-print').style.display = 'none';
 
-    let url = '/smart-tech/api/rapport-journalier-vt?date=' + day;
     if (_selectedIsland) url += '&island=' + encodeURIComponent(_selectedIsland);
     const res = await fetch(url, {credentials: 'same-origin'});
     if (!res.ok) { alert('Erreur de chargement.'); return; }
     const d = await res.json();
     _lastData = d;
 
-    document.getElementById('page-sub').textContent = 'Visites techniques validées le ' + d.date;
+    document.getElementById('page-sub').textContent = (d.mode === 'month' ? 'Visites techniques validées — ' : 'Visites techniques validées le ') + d.date;
+    document.getElementById('th-time').textContent = d.mode === 'month' ? 'Date & Heure' : 'Heure';
+    document.getElementById('pd-th-time').textContent = d.mode === 'month' ? 'Date & Heure' : 'Heure';
+    document.getElementById('pd-date-label').textContent = d.mode === 'month' ? 'Mois :' : 'Date :';
+    document.getElementById('pd-title').textContent = d.mode === 'month' ? 'RAPPORT MENSUEL DE VALIDATION VISITE TECHNIQUE' : 'RAPPORT JOURNALIER DE VALIDATION VISITE TECHNIQUE';
 
     document.getElementById('s-total').textContent  = d.nb_total;
     document.getElementById('s-12').textContent      = d.nb_12;
