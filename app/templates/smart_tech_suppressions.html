@@ -137,23 +137,43 @@
         {% endif %}
         {% if current_user.role in ['admin', 'employe'] %}
         <a href="{{ url_for('smart_tech.licences_page') }}" class="st-nav-item">
-            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Licences
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Permis
             <span class="nav-badge" id="nav-lic-badge" style="{{ '' if pending_count > 0 else 'display:none;' }}">{{ pending_count }}</span>
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'employe', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'employe'] %}
+        <a href="{{ url_for('smart_tech.licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Licences Pro
+            <span class="nav-badge" id="nav-lp-badge" style="{{ '' if licence_pro_pending_count > 0 else 'display:none;' }}">{{ licence_pro_pending_count }}</span>
+        </a>
+        {% endif %}
+        {% if current_user.role == 'comptable' %}
+        <a href="{{ url_for('smart_tech.rapport_journalier_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier QR
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_journalier_vt_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier VT
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_permis_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Rapport Mensuel Permis
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Rapport Mensuel Licence Pro
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'employe', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.assurance_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-shield-alt"></i></span>Agence Assurance
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.subscriptions_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-file-invoice-dollar"></i></span>Abonnements
         </a>
         <a href="{{ url_for('smart_tech.depenses_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-receipt"></i></span>Dépenses
         </a>
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'comptable'] %}
         <a href="{{ url_for('smart_tech.stock_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-boxes-stacked"></i></span>Stock
         </a>
@@ -162,7 +182,7 @@
             <span class="st-nav-icon"><i class="fas fa-cash-register"></i></span>Recettes
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.employes_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-users"></i></span>Employés
         </a>
@@ -185,7 +205,7 @@
             <span class="st-nav-icon"><i class="fas fa-map-marked-alt"></i></span>Stats par île
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.examen_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-graduation-cap"></i></span>Examen
         </a>
@@ -219,6 +239,17 @@
         </div>
     </div>
 
+    <!-- Catégorie -->
+    <div class="filter-tabs" style="margin-bottom:1.2rem;">
+        <button class="filter-tab active" id="cat-tab-main" onclick="setCategory('main')"><i class="fas fa-car me-1"></i>Véhicules &amp; Permis</button>
+        <button class="filter-tab" id="cat-tab-employes" onclick="setCategory('employes')">
+            <i class="fas fa-users me-1"></i>Employés
+            <span class="nav-badge" id="emp-cat-badge" style="display:none;margin-left:.4rem;"></span>
+        </button>
+    </div>
+
+    <!-- ── Véhicules & Permis ── -->
+    <div id="cat-main-panel">
     <!-- Stats -->
     <div class="stats-row" id="stat-cards">
         <div class="stat-card">
@@ -270,6 +301,63 @@
                 </table>
             </div>
         </div>
+    </div>
+    </div>
+
+    <!-- ── Employés ── -->
+    <div id="cat-employes-panel" style="display:none;">
+    <div class="stats-row" id="emp-stat-cards">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:rgba(255,255,255,0.06);"><i class="fas fa-list" style="color:rgba(255,255,255,0.4);"></i></div>
+            <div><div class="stat-label">Total</div><div class="stat-val" id="emp-stat-total">—</div></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon" style="background:rgba(240,180,41,0.12);"><i class="fas fa-clock" style="color:var(--st-yellow);"></i></div>
+            <div><div class="stat-label">En attente</div><div class="stat-val" style="color:var(--st-yellow);" id="emp-stat-pending">—</div></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon" style="background:rgba(63,185,80,0.12);"><i class="fas fa-check-circle" style="color:var(--st-green);"></i></div>
+            <div><div class="stat-label">Approuvées</div><div class="stat-val" style="color:var(--st-green);" id="emp-stat-approved">—</div></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon" style="background:rgba(248,81,73,0.12);"><i class="fas fa-times-circle" style="color:var(--st-red);"></i></div>
+            <div><div class="stat-label">Rejetées</div><div class="stat-val" style="color:var(--st-red);" id="emp-stat-rejected">—</div></div>
+        </div>
+    </div>
+
+    <div class="st-section">
+        <div class="st-section-header">
+            <span class="st-section-title"><i class="fas fa-users me-2" style="color:var(--st-blue);"></i>Demandes Employés (Secrétaire)</span>
+        </div>
+        <div class="p-3">
+            <div class="filter-tabs">
+                <button class="filter-tab active" id="emp-tab-pending" onclick="setEmpFilter('pending')"><i class="fas fa-clock me-1"></i>En attente</button>
+                <button class="filter-tab" id="emp-tab-approved" onclick="setEmpFilter('approved')"><i class="fas fa-check me-1"></i>Approuvées</button>
+                <button class="filter-tab" id="emp-tab-rejected" onclick="setEmpFilter('rejected')"><i class="fas fa-times me-1"></i>Rejetées</button>
+                <button class="filter-tab" id="emp-tab-all" onclick="setEmpFilter('all')">Toutes</button>
+            </div>
+            <div style="overflow-x:auto;">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Action</th>
+                            <th>Employé</th>
+                            <th>Poste</th>
+                            <th>Île</th>
+                            <th>Salaire</th>
+                            <th>Demandé par</th>
+                            <th>Date demande</th>
+                            <th>Statut</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="emp-tbody">
+                        <tr><td colspan="9" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Chargement…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
     </div>
 </main>
 
@@ -351,9 +439,19 @@ const rejectModal  = new bootstrap.Modal(document.getElementById('rejectModal'))
 let _allRequests = [];
 let _currentFilter = 'pending';
 let _currentId = null;
+let _currentCategory = 'main';
 
 const TYPE_LABEL = { vehicle: 'Véhicule', license: 'Permis' };
 const STATUS_LABEL = { pending: 'En attente', approved: 'Approuvée', rejected: 'Rejetée' };
+
+window.setCategory = function (cat) {
+    _currentCategory = cat;
+    document.getElementById('cat-tab-main').classList.toggle('active', cat === 'main');
+    document.getElementById('cat-tab-employes').classList.toggle('active', cat === 'employes');
+    document.getElementById('cat-main-panel').style.display = cat === 'main' ? '' : 'none';
+    document.getElementById('cat-employes-panel').style.display = cat === 'employes' ? '' : 'none';
+    if (cat === 'employes') loadEmpRequests();
+};
 
 function setFilter(f) {
     _currentFilter = f;
@@ -418,6 +516,7 @@ function updateStats(rows) {
 }
 
 function loadRequests() {
+    if (document.hidden) return;
     fetch('/smart-tech/api/deletion-requests', { credentials: 'same-origin' })
         .then(r => r.json())
         .then(rows => {
@@ -432,6 +531,7 @@ function loadRequests() {
 }
 
 window.openApprove = function(id, label, type) {
+    _currentCategory = 'main';
     _currentId = id;
     document.getElementById('approve-desc').innerHTML =
         `Vous allez supprimer définitivement <strong>${label}</strong> <em>(${type})</em>.`;
@@ -440,6 +540,7 @@ window.openApprove = function(id, label, type) {
 };
 
 window.openReject = function(id, label) {
+    _currentCategory = 'main';
     _currentId = id;
     document.getElementById('reject-desc').innerHTML =
         `Rejeter la demande de suppression de <strong>${label}</strong> ?`;
@@ -450,15 +551,18 @@ window.openReject = function(id, label) {
 document.getElementById('approve-btn').addEventListener('click', function() {
     if (!_currentId) return;
     const comment = document.getElementById('approve-comment').value.trim();
+    const url = _currentCategory === 'employes'
+        ? `/smart-tech/api/employee-requests/${_currentId}/approve`
+        : `/smart-tech/api/deletion-requests/${_currentId}/approve`;
     this.disabled = true;
     this.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Traitement…';
-    fetch(`/smart-tech/api/deletion-requests/${_currentId}/approve`, {
+    fetch(url, {
         method: 'POST', credentials: 'same-origin',
         headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ comment })
     }).then(r => r.json()).then(d => {
         approveModal.hide();
-        if (d.ok) { loadRequests(); }
+        if (d.ok) { _currentCategory === 'employes' ? loadEmpRequests() : loadRequests(); }
         else { alert(d.error || 'Erreur'); }
     }).catch(() => alert('Erreur réseau.'))
       .finally(() => { this.disabled = false; this.innerHTML = '<i class="fas fa-trash me-1"></i>Valider la suppression'; });
@@ -468,21 +572,148 @@ document.getElementById('reject-btn').addEventListener('click', function() {
     if (!_currentId) return;
     const comment = document.getElementById('reject-comment').value.trim();
     if (!comment) { alert('Veuillez indiquer un motif de rejet.'); return; }
+    const url = _currentCategory === 'employes'
+        ? `/smart-tech/api/employee-requests/${_currentId}/reject`
+        : `/smart-tech/api/deletion-requests/${_currentId}/reject`;
     this.disabled = true;
-    fetch(`/smart-tech/api/deletion-requests/${_currentId}/reject`, {
+    fetch(url, {
         method: 'POST', credentials: 'same-origin',
         headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ comment })
     }).then(r => r.json()).then(d => {
         rejectModal.hide();
-        if (d.ok) { loadRequests(); }
+        if (d.ok) { _currentCategory === 'employes' ? loadEmpRequests() : loadRequests(); }
         else { alert(d.error || 'Erreur'); }
     }).catch(() => alert('Erreur réseau.'))
       .finally(() => { this.disabled = false; });
 });
 
+/* ── Employés category ── */
+let _empRequests = [];
+let _empFilter = 'pending';
+const EMP_ACTION_LABEL = { create: 'Ajout', delete: 'Suppression' };
+
+window.setEmpFilter = function (f) {
+    _empFilter = f;
+    ['pending','approved','rejected','all'].forEach(k => {
+        const btn = document.getElementById('emp-tab-' + k);
+        if (btn) btn.classList.toggle('active', k === f);
+    });
+    renderEmpTable();
+};
+
+function renderEmpTable() {
+    const tbody = document.getElementById('emp-tbody');
+    const rows = _empFilter === 'all' ? _empRequests : _empRequests.filter(r => r.status === _empFilter);
+    if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="empty-state"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>Aucune demande${_empFilter !== 'all' ? ' ' + STATUS_LABEL[_empFilter]?.toLowerCase() : ''}.</td></tr>`;
+        return;
+    }
+    tbody.innerHTML = rows.map(r => {
+        const actionBadge = r.action === 'create'
+            ? `<span class="badge-approved"><i class="fas fa-user-plus me-1"></i>Ajout</span>`
+            : `<span class="badge-rejected"><i class="fas fa-user-minus me-1"></i>Suppression</span>`;
+        let statusBadge = '';
+        if (r.status === 'pending')  statusBadge = `<span class="badge-pending"><i class="fas fa-clock me-1"></i>En attente</span>`;
+        if (r.status === 'approved') statusBadge = `<span class="badge-approved"><i class="fas fa-check me-1"></i>Approuvée</span>`;
+        if (r.status === 'rejected') statusBadge = `<span class="badge-rejected"><i class="fas fa-times me-1"></i>Rejetée</span>`;
+        const reviewInfo = r.status !== 'pending' && r.reviewed_by
+            ? `<div style="font-size:.72rem;color:rgba(255,255,255,0.4);margin-top:.2rem;">par ${r.reviewed_by} · ${r.reviewed_at}${r.review_comment ? ' — ' + r.review_comment : ''}</div>`
+            : '';
+        const actions = r.status === 'pending'
+            ? `<button class="btn btn-sm btn-success me-1" style="font-size:.75rem;" onclick="openApproveEmp(${r.id}, '${(r.full_name||'').replace(/'/g,"\\'")}', '${r.action}')">
+                   <i class="fas fa-check me-1"></i>Approuver
+               </button>
+               <button class="btn btn-sm btn-outline-danger" style="font-size:.75rem;" onclick="openRejectEmp(${r.id}, '${(r.full_name||'').replace(/'/g,"\\'")}')">
+                   <i class="fas fa-times me-1"></i>Rejeter
+               </button>`
+            : '—';
+        return `<tr>
+            <td>${actionBadge}</td>
+            <td><strong>${r.full_name || '—'}</strong></td>
+            <td>${r.position || '—'}</td>
+            <td>${r.island || '—'}</td>
+            <td>${r.salary ? Math.round(r.salary).toLocaleString('fr') + ' KMF' : '—'}</td>
+            <td>${r.requested_by}</td>
+            <td style="white-space:nowrap;font-size:.78rem;">${r.requested_at}</td>
+            <td>${statusBadge}${reviewInfo}</td>
+            <td>${actions}</td>
+        </tr>`;
+    }).join('');
+}
+
+function updateEmpStats(rows) {
+    document.getElementById('emp-stat-total').textContent    = rows.length;
+    document.getElementById('emp-stat-pending').textContent  = rows.filter(r => r.status === 'pending').length;
+    document.getElementById('emp-stat-approved').textContent = rows.filter(r => r.status === 'approved').length;
+    document.getElementById('emp-stat-rejected').textContent = rows.filter(r => r.status === 'rejected').length;
+    const badge = document.getElementById('emp-cat-badge');
+    const pending = rows.filter(r => r.status === 'pending').length;
+    badge.textContent = pending;
+    badge.style.display = pending > 0 ? '' : 'none';
+}
+
+window.loadEmpRequests = function () {
+    if (document.hidden) return;
+    fetch('/smart-tech/api/employee-requests', { credentials: 'same-origin' })
+        .then(r => r.json())
+        .then(rows => {
+            _empRequests = rows;
+            updateEmpStats(rows);
+            renderEmpTable();
+        })
+        .catch(() => {
+            document.getElementById('emp-tbody').innerHTML =
+                '<tr><td colspan="9" class="text-center text-danger py-3">Erreur de chargement.</td></tr>';
+        });
+};
+
+window.openApproveEmp = function(id, label, action) {
+    _currentCategory = 'employes';
+    _currentId = id;
+    document.getElementById('approve-desc').innerHTML = action === 'create'
+        ? `Vous allez créer l'employé <strong>${label}</strong>.`
+        : `Vous allez supprimer définitivement l'employé <strong>${label}</strong>.`;
+    document.getElementById('approve-comment').value = '';
+    approveModal.show();
+};
+
+window.openRejectEmp = function(id, label) {
+    _currentCategory = 'employes';
+    _currentId = id;
+    document.getElementById('reject-desc').innerHTML =
+        `Rejeter la demande concernant <strong>${label}</strong> ?`;
+    document.getElementById('reject-comment').value = '';
+    rejectModal.show();
+};
+
+/* Les deux listes (suppressions + employés) contiennent tout l'historique, pas
+   seulement les demandes en attente — pour ne pas les retélécharger/resérialiser
+   en entier toutes les 60s tant qu'il y a ne serait-ce qu'une demande en attente,
+   on vérifie d'abord une clé de changement bon marché, et on ne recharge la liste
+   lourde correspondante que si elle a changé depuis le dernier passage. */
+var _lastDelKey = null, _lastEmpKey = null;
+function checkSuppressionsUpdates() {
+    if (document.hidden) return;
+    fetch('/smart-tech/api/suppressions/last-update', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+            if (!d) return;
+            if (_lastDelKey === null) { _lastDelKey = d.del_key; }
+            else if (d.del_key !== _lastDelKey) { _lastDelKey = d.del_key; loadRequests(); }
+            if (_lastEmpKey === null) { _lastEmpKey = d.emp_key; }
+            else if (d.emp_key !== _lastEmpKey) { _lastEmpKey = d.emp_key; loadEmpRequests(); }
+        })
+        .catch(function () {});
+}
+
 loadRequests();
-setInterval(loadRequests, 30000);
+loadEmpRequests();
+setInterval(checkSuppressionsUpdates, 60000);
+document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { loadRequests(); loadEmpRequests(); }
+});
+window.addEventListener('focus', function () { loadRequests(); loadEmpRequests(); });
 </script>
 </body>
 </html>

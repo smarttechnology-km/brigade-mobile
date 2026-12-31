@@ -212,23 +212,43 @@
         {% endif %}
 {% if current_user.role in ['admin', 'employe'] %}
         <a href="{{ url_for('smart_tech.licences_page') }}" class="st-nav-item">
-            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Licences
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Permis
             <span class="nav-badge" id="nav-lic-badge" style="{{ "" if pending_count > 0 else "display:none;" }}">{{ pending_count }}</span>
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'employe', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'employe'] %}
+        <a href="{{ url_for('smart_tech.licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Licences Pro
+            <span class="nav-badge" id="nav-lp-badge" style="{{ '' if licence_pro_pending_count > 0 else 'display:none;' }}">{{ licence_pro_pending_count }}</span>
+        </a>
+        {% endif %}
+        {% if current_user.role == 'comptable' %}
+        <a href="{{ url_for('smart_tech.rapport_journalier_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier QR
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_journalier_vt_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-calendar-day"></i></span>Rapport Journalier VT
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_permis_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-id-card"></i></span>Rapport Mensuel Permis
+        </a>
+        <a href="{{ url_for('smart_tech.rapport_mensuel_licence_pro_page') }}" class="st-nav-item">
+            <span class="st-nav-icon"><i class="fas fa-briefcase"></i></span>Rapport Mensuel Licence Pro
+        </a>
+        {% endif %}
+        {% if current_user.role in ['admin', 'employe', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.assurance_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-shield-alt"></i></span>Agence Assurance
         </a>
         {% endif %}
-        {% if current_user.role in ['admin', 'secretaire'] %}
+        {% if current_user.role in ['admin', 'secretaire', 'comptable'] %}
         <a href="{{ url_for('smart_tech.subscriptions_page') }}" class="st-nav-item active">
             <span class="st-nav-icon"><i class="fas fa-file-invoice-dollar"></i></span>Abonnements
         </a>
         <a href="{{ url_for('smart_tech.depenses_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-receipt"></i></span>Dépenses
         </a>
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'comptable'] %}
         <a href="{{ url_for('smart_tech.stock_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-boxes-stacked"></i></span>Stock
         </a>
@@ -237,7 +257,7 @@
             <span class="st-nav-icon"><i class="fas fa-cash-register"></i></span>Recettes
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.employes_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-users"></i></span>Employés
         </a>
@@ -260,7 +280,7 @@
             <span class="st-nav-icon"><i class="fas fa-map-marked-alt"></i></span>Stats par île
         </a>
         {% endif %}
-        {% if current_user.role == 'admin' %}
+        {% if current_user.role in ['admin', 'secretaire'] %}
         <a href="{{ url_for('smart_tech.examen_page') }}" class="st-nav-item">
             <span class="st-nav-icon"><i class="fas fa-graduation-cap"></i></span>Examen
         </a>
@@ -337,9 +357,11 @@
             <div class="st-section-title">
                 <i class="fas fa-list me-2" style="color:var(--st-cyan);"></i>Liste des abonnements
             </div>
+            {% if current_user.role == 'admin' %}
             <button class="btn-st btn-st-add" onclick="openModal()">
                 <i class="fas fa-plus me-1"></i>Ajouter
             </button>
+            {% endif %}
         </div>
         <div class="table-responsive">
             <table class="table" id="subs-table">
@@ -418,6 +440,7 @@
                         </td>
                         <td>
                             <div class="d-flex gap-1 flex-wrap">
+                                {% if current_user.role == 'admin' %}
                                 {% if s.payment_mode == 'manuel' and s.is_active and s.is_payment_due() %}
                                 <button class="btn-st btn-st-pay" onclick="validatePayment({{ s.id }}, '{{ s.name | e }}')">
                                     <i class="fas fa-check me-1"></i>Valider
@@ -429,6 +452,12 @@
                                 <button class="btn-st btn-st-del" onclick="confirmDelete({{ s.id }}, '{{ s.name | e }}')">
                                     <i class="fas fa-trash"></i>
                                 </button>
+                                {% endif %}
+                                {% if s.sub_type == 'Salaire' and current_user.role in ['admin', 'secretaire'] %}
+                                <button class="btn-st btn-st-edit" onclick='printBulletin({{ s.to_dict() | tojson }})' title="Imprimer bulletin de paie">
+                                    <i class="fas fa-file-invoice"></i>
+                                </button>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>
@@ -609,6 +638,8 @@
     });
 
     /* ── Helpers ── */
+    const IS_ADMIN = {{ 'true' if current_user.role == 'admin' else 'false' }};
+    const CAN_PRINT_BULLETIN = {{ 'true' if current_user.role in ['admin', 'secretaire'] else 'false' }};
     function escHtml(s) {
         return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
@@ -738,8 +769,11 @@
                             ? '<br><small class="text-muted"><i class="fas fa-user me-1"></i>' + escHtml(s.employee_label) + '</small>'
                             : '';
                     const notesExtra   = s.notes ? '<br><small class="text-muted">' + escHtml(s.notes) + '</small>' : '';
-                    const payBtn       = (s.payment_mode === 'manuel' && s.is_active && s.is_due)
+                    const payBtn       = (IS_ADMIN && s.payment_mode === 'manuel' && s.is_active && s.is_due)
                         ? '<button class="btn-st btn-st-pay" onclick="validatePayment(' + s.id + ',\'' + escHtml(s.name) + '\')"><i class="fas fa-check me-1"></i>Valider</button>'
+                        : '';
+                    const bulletinBtn  = (s.sub_type === 'Salaire' && CAN_PRINT_BULLETIN)
+                        ? '<button class="btn-st btn-st-edit" onclick=\'printBulletin(' + JSON.stringify(s) + ')\' title="Imprimer bulletin de paie"><i class="fas fa-file-invoice"></i></button>'
                         : '';
                     const sinceVal = s.payment_mode === 'automatique' ? s.last_debit_date : s.start_date;
                     const sinceTd  = sinceVal
@@ -757,8 +791,9 @@
                         + '<td>' + lastPaid + '</td>'
                         + '<td>' + statusBadge + '</td>'
                         + '<td><div class="d-flex gap-1 flex-wrap">' + payBtn
-                        + '<button class="btn-st btn-st-edit" onclick=\'openModal(' + JSON.stringify(s) + ')\'><i class="fas fa-pen"></i></button>'
-                        + '<button class="btn-st btn-st-del" onclick="confirmDelete(' + s.id + ',\'' + escHtml(s.name) + '\')"><i class="fas fa-trash"></i></button>'
+                        + (IS_ADMIN ? '<button class="btn-st btn-st-edit" onclick=\'openModal(' + JSON.stringify(s) + ')\'><i class="fas fa-pen"></i></button>' : '')
+                        + (IS_ADMIN ? '<button class="btn-st btn-st-del" onclick="confirmDelete(' + s.id + ',\'' + escHtml(s.name) + '\')"><i class="fas fa-trash"></i></button>' : '')
+                        + bulletinBtn
                         + '</div></td></tr>';
                 }).join('');
             })
@@ -886,6 +921,82 @@
             .catch(function () { closeDelModal(); });
     };
 
+    /* ── Bulletin de paie ── */
+    window.printBulletin = function (sub) {
+        const now = new Date();
+        const monthLabel = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+        const todayStr = now.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+        const empName = sub.employee_label ? sub.employee_label.split(' — ')[0] : sub.name;
+        const empPosition = sub.employee_label && sub.employee_label.includes(' — ') ? sub.employee_label.split(' — ')[1] : '—';
+        const empIsland = sub.employee_island || '—';
+        const empMatricule = sub.employee_id ? ('EMP-' + String(sub.employee_id).padStart(4, '0')) : '—';
+        const empPhone = sub.employee_phone || '—';
+        const empHireDate = sub.employee_hire_date || '—';
+        const paymentModeLabel = sub.payment_mode === 'automatique' ? 'Automatique' : 'Manuel';
+        const lastPaymentLabel = sub.last_paid_at || 'Jamais payé';
+        const amountFmt = fmt(sub.amount) + ' KMF';
+        const win = window.open('', '_blank', 'width=950,height=750');
+        win.document.write('<!DOCTYPE html>' +
+'<html lang="fr"><head><meta charset="UTF-8"><title>Bulletin de paie — ' + escHtml(empName) + '</title>' +
+'<style>' +
+'*{box-sizing:border-box;}' +
+'body{font-family:\'Segoe UI\',Arial,sans-serif;margin:0;padding:18mm 20mm;background:#fff;color:#000;font-size:11pt;line-height:1.5;}' +
+'.pd-header{text-align:center;margin-bottom:8mm;}' +
+'.pd-org{font-size:14pt;font-weight:800;letter-spacing:.5px;margin-bottom:2px;}' +
+'.pd-sub{font-size:9.5pt;color:#555;margin-bottom:6mm;}' +
+'.pd-title{font-size:13pt;font-weight:700;border-top:2px solid #000;border-bottom:2px solid #000;padding:4px 0;margin:0 0 6mm;text-align:center;}' +
+'.bp-meta{display:flex;justify-content:space-between;font-size:9.5pt;margin-bottom:8mm;}' +
+'.bp-table{width:100%;border-collapse:collapse;margin-bottom:8mm;}' +
+'.bp-table th{border:1px solid #aaa;padding:5px 8px;font-size:9pt;background:#eee;text-align:left;width:30%;}' +
+'.bp-table td{border:1px solid #aaa;padding:5px 8px;font-size:9pt;}' +
+'.bp-amount-box{border:1px solid #000;border-radius:4px;padding:5mm 7mm;margin:6mm 0;text-align:center;}' +
+'.bp-amount-box .amt{font-size:15pt;font-weight:800;}' +
+'.pd-signatures{margin-top:14mm;display:grid;grid-template-columns:1fr 1fr;gap:10mm;}' +
+'.pd-sig-box{border:1px solid #aaa;border-radius:4px;padding:8px 10px;min-height:32mm;}' +
+'.pd-sig-label{font-size:8.5pt;font-weight:600;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4mm;border-bottom:1px solid #ccc;padding-bottom:4px;}' +
+'.pd-sig-line{border-bottom:1px solid #888;margin-top:18mm;}' +
+'@media print{@page{margin:14mm 16mm;}}' +
+'</style></head><body>' +
+'<div class="pd-header">' +
+'  <div class="pd-org">SMART DEVELOPMENT</div>' +
+'  <div class="pd-sub">Système de Gestion des Véhicules &amp; Assurances — SIGVA</div>' +
+'  <div class="pd-title">BULLETIN DE PAIE</div>' +
+'</div>' +
+'<div class="bp-meta"><span>Moroni, le ' + todayStr + '</span><span>Période : ' + monthLabel + '</span></div>' +
+'<table class="bp-table">' +
+'  <tr><th>Matricule</th><td>' + escHtml(empMatricule) + '</td></tr>' +
+'  <tr><th>Nom &amp; Prénom</th><td>' + escHtml(empName) + '</td></tr>' +
+'  <tr><th>Poste</th><td>' + escHtml(empPosition) + '</td></tr>' +
+'  <tr><th>Île</th><td>' + escHtml(empIsland) + '</td></tr>' +
+'  <tr><th>Téléphone</th><td>' + escHtml(empPhone) + '</td></tr>' +
+'  <tr><th>Date d\'embauche</th><td>' + escHtml(empHireDate) + '</td></tr>' +
+'  <tr><th>Période</th><td>' + monthLabel + '</td></tr>' +
+'  <tr><th>Mode de paiement</th><td>' + paymentModeLabel + '</td></tr>' +
+'  <tr><th>Dernier paiement</th><td>' + escHtml(lastPaymentLabel) + '</td></tr>' +
+'</table>' +
+'<div class="bp-amount-box">' +
+'  <div style="font-size:9.5pt;margin-bottom:2mm;">Montant net à payer</div>' +
+'  <div class="amt">' + amountFmt + '</div>' +
+'</div>' +
+'<div class="pd-signatures">' +
+'  <div class="pd-sig-box">' +
+'    <div class="pd-sig-label">Responsable Smart Development</div>' +
+'    <div style="font-size:9pt;margin-bottom:2mm;">Nom &amp; Prénom :</div>' +
+'    <div class="pd-sig-line"></div>' +
+'    <div style="font-size:8pt;margin-top:3mm;">Signature &amp; Cachet</div>' +
+'  </div>' +
+'  <div class="pd-sig-box">' +
+'    <div class="pd-sig-label">Employé(e)</div>' +
+'    <div style="font-size:9pt;margin-bottom:2mm;">Nom &amp; Prénom : ' + escHtml(empName) + '</div>' +
+'    <div class="pd-sig-line"></div>' +
+'    <div style="font-size:8pt;margin-top:3mm;">Signature</div>' +
+'  </div>' +
+'</div>' +
+'<script>window.onload=function(){window.print();window.close();};<\/script>' +
+'</body></html>');
+        win.document.close();
+    };
+
     /* ── Close on backdrop/Escape ── */
     ['sub-modal', 'pay-modal', 'del-modal'].forEach(function (id) {
         document.getElementById(id).addEventListener('click', function (e) {
@@ -940,12 +1051,12 @@
                 if (d.pending_count === 0 && d.vt_pending_count === 0) {
                     if (_pollLicBadgeTimer) { clearInterval(_pollLicBadgeTimer); _pollLicBadgeTimer = null; }
                 } else if (!_pollLicBadgeTimer) {
-                    _pollLicBadgeTimer = setInterval(pollLicBadge, 60000);
+                    _pollLicBadgeTimer = setInterval(pollLicBadge, 120000);
                 }
             }).catch(function(){});
     }
     pollLicBadge();
-    _pollLicBadgeTimer = setInterval(pollLicBadge,60000);
+    _pollLicBadgeTimer = setInterval(pollLicBadge, 120000);
     document.addEventListener('visibilitychange', function() { if (!document.hidden) pollLicBadge(); });
     window.addEventListener('focus', pollLicBadge);
 })();
