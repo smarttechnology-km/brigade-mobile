@@ -20,6 +20,11 @@ def inject_licences_pending_count():
     except Exception:
         deletion_pending = 0
     try:
+        from app.models import EmployeeChangeRequest
+        deletion_pending += EmployeeChangeRequest.query.filter_by(status='pending').count()
+    except Exception:
+        pass
+    try:
         from app.models import TechnicalInspection
         vt_pending = _vti_q().filter(
             TechnicalInspection.status == 'approved',
@@ -32,11 +37,19 @@ def inject_licences_pending_count():
         gv_pending = _vq().filter_by(qr_pending_approval=True).count()
     except Exception:
         gv_pending = 0
+    try:
+        from app.models import LicenceProRequest
+        lp_pending = LicenceProRequest.query.filter_by(
+            status='validated', smarttech_print_validated=False,
+        ).count()
+    except Exception:
+        lp_pending = 0
     return {
         'pending_count': count,
         'deletion_pending_count': deletion_pending,
         'vt_pending_count': vt_pending,
         'gv_pending_count': gv_pending,
+        'licence_pro_pending_count': lp_pending,
     }
 
 
@@ -82,6 +95,41 @@ def st_admin_or_secretaire_required(f):
             return redirect(url_for('smart_tech.login'))
         if current_user.role not in ('admin', 'secretaire'):
             return redirect(url_for('smart_tech.dashboard'))
+        return f(*args, **kwargs)
+    return decorated
+
+
+def st_admin_secretaire_or_comptable_required(f):
+    """Decorator: admin, secretaire or comptable (RAF) only."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not current_user.is_authenticated or not getattr(current_user, 'is_smart_tech', False):
+            return redirect(url_for('smart_tech.login'))
+        if current_user.role not in ('admin', 'secretaire', 'comptable'):
+            return redirect(url_for('smart_tech.dashboard'))
+        return f(*args, **kwargs)
+    return decorated
+
+
+def st_admin_or_comptable_required(f):
+    """Decorator: admin or comptable (RAF) only."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not current_user.is_authenticated or not getattr(current_user, 'is_smart_tech', False):
+            return redirect(url_for('smart_tech.login'))
+        if current_user.role not in ('admin', 'comptable'):
+            return redirect(url_for('smart_tech.dashboard'))
+        return f(*args, **kwargs)
+    return decorated
+
+
+def st_block_secretaire_write(f):
+    """Decorator: blocks 'secretaire' from mutating endpoints where their access
+    is read-only ('vue d'ensemble') — used on Abonnements/Dépenses write routes."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if getattr(current_user, 'role', None) == 'secretaire':
+            abort(403)
         return f(*args, **kwargs)
     return decorated
 
@@ -168,11 +216,13 @@ def parametres_page():
     activation_price  = SmartTechSetting.get('qr_activation_price', 5000)
     renewal_price     = SmartTechSetting.get('qr_renewal_price', 3000)
     license_print_price  = SmartTechSetting.get('license_print_price', 0)
+    licence_pro_print_price = SmartTechSetting.get('licence_pro_print_price', 0)
     insurance_commission = SmartTechSetting.get('insurance_commission', 0)
     return render_template('smart_tech_parametres.html',
                            activation_price=int(activation_price),
                            renewal_price=int(renewal_price),
                            license_print_price=int(license_print_price),
+                           licence_pro_print_price=int(licence_pro_print_price),
                            insurance_commission=int(insurance_commission),
                            vt_digital_processing_price_12=int(SmartTechSetting.get('vt_digital_processing_price_12', 0)),
                            vt_digital_processing_price_6=int(SmartTechSetting.get('vt_digital_processing_price_6', 0)),
@@ -186,6 +236,7 @@ def parametres_page():
                            sim_annual_expenses=int(SmartTechSetting.get('sim_annual_expenses', 0)),
                            sim_years=int(SmartTechSetting.get('sim_years', 5)),
                            sim_licenses_per_year=int(SmartTechSetting.get('sim_licenses_per_year', 0)),
+                           sim_licence_pro_per_year=int(SmartTechSetting.get('sim_licence_pro_per_year', 0)),
                            sim_insurance_rate=float(SmartTechSetting.get('sim_insurance_rate', 0)))
 
 
@@ -196,6 +247,7 @@ def api_parametres_get():
         'qr_activation_price':   SmartTechSetting.get('qr_activation_price', 5000),
         'qr_renewal_price':      SmartTechSetting.get('qr_renewal_price', 3000),
         'license_print_price':   SmartTechSetting.get('license_print_price', 0),
+        'licence_pro_print_price': SmartTechSetting.get('licence_pro_print_price', 0),
         'insurance_commission':  SmartTechSetting.get('insurance_commission', 0),
         'qr_renewal_destination_phone': HuriDestinationSetting.get().qr_renewal_phone or '',
         'vt_digital_processing_price_12': SmartTechSetting.get('vt_digital_processing_price_12', 0),
@@ -209,7 +261,7 @@ def api_parametres_get():
 def api_parametres_update():
     data = request.get_json(silent=True) or {}
     errors = []
-    for key in ('qr_activation_price', 'qr_renewal_price', 'license_print_price', 'insurance_commission',
+    for key in ('qr_activation_price', 'qr_renewal_price', 'license_print_price', 'licence_pro_print_price', 'insurance_commission',
                 'vt_digital_processing_price_12', 'vt_digital_processing_price_6', 'vt_digital_processing_price_3'):
         val = data.get(key)
         if val is None:
@@ -237,6 +289,7 @@ def api_parametres_update():
         'sim_annual_expenses':   (int,   0,   None),
         'sim_years':             (int,   1,   20),
         'sim_licenses_per_year': (int,   0,   None),
+        'sim_licence_pro_per_year': (int, 0,   None),
         'sim_insurance_rate':    (float, 0,   100),
     }
     for key, (cast, mn, mx) in _SIM_KEYS.items():
@@ -259,13 +312,13 @@ def api_parametres_update():
 
 
 @smart_tech_bp.route('/examen')
-@st_admin_required
+@st_admin_or_secretaire_required
 def examen_page():
     return render_template('smart_tech_examen.html')
 
 
 @smart_tech_bp.route('/api/examen/questions')
-@st_admin_required
+@st_admin_or_secretaire_required
 def api_examen_questions():
     from app.models import ExamQuestion
     questions = ExamQuestion.query.order_by(ExamQuestion.id.desc()).all()
@@ -273,7 +326,7 @@ def api_examen_questions():
 
 
 @smart_tech_bp.route('/api/examen/stats')
-@st_admin_required
+@st_admin_or_secretaire_required
 def api_examen_stats():
     """Rapport de participation à la pratique du Code de la route : combien de
     personnes ont pratiqué, combien ont réussi, combien ont payé, et le revenu
@@ -318,7 +371,7 @@ def api_examen_stats():
 
 
 @smart_tech_bp.route('/api/examen/parametres', methods=['GET'])
-@st_admin_required
+@st_admin_or_secretaire_required
 def api_examen_parametres_get():
     return jsonify({
         'practice_free_count': int(SmartTechSetting.get('practice_free_count', 2)),
@@ -327,7 +380,7 @@ def api_examen_parametres_get():
 
 
 @smart_tech_bp.route('/api/examen/parametres', methods=['PUT'])
-@st_admin_required
+@st_admin_or_secretaire_required
 def api_examen_parametres_update():
     data = request.get_json(silent=True) or {}
     errors = []
@@ -1266,6 +1319,33 @@ def api_deletion_requests_list():
     return jsonify([r.to_dict() for r in reqs])
 
 
+@smart_tech_bp.route('/api/suppressions/last-update')
+@st_admin_required
+def api_suppressions_last_update():
+    """Clé de changement bon marché pour les deux listes (suppressions + employés)
+    de la page Suppressions — évite de retélécharger/resérialiser tout l'historique
+    toutes les 60s quand rien n'a changé."""
+    from app.models import DeletionRequest, EmployeeChangeRequest
+    from sqlalchemy import func
+
+    def _fmt(dt):
+        return dt.strftime('%Y-%m-%d %H:%M:%S') if dt else ''
+
+    del_count, del_last = db.session.query(
+        func.count(DeletionRequest.id),
+        func.max(func.coalesce(DeletionRequest.reviewed_at, DeletionRequest.requested_at)),
+    ).one()
+    emp_count, emp_last = db.session.query(
+        func.count(EmployeeChangeRequest.id),
+        func.max(func.coalesce(EmployeeChangeRequest.reviewed_at, EmployeeChangeRequest.requested_at)),
+    ).one()
+
+    return jsonify({
+        'del_key': f'{del_count}|{_fmt(del_last)}',
+        'emp_key': f'{emp_count}|{_fmt(emp_last)}',
+    })
+
+
 @smart_tech_bp.route('/api/deletion-requests/pending-count')
 @smart_tech_required
 def api_deletion_requests_count():
@@ -1390,7 +1470,7 @@ def gestion_vehicules_page():
 # ── Subscriptions ──────────────────────────────────────────────────────────────
 
 @smart_tech_bp.route('/subscriptions')
-@st_admin_or_secretaire_required
+@st_admin_secretaire_or_comptable_required
 def subscriptions_page():
     subs          = Subscription.query.order_by(Subscription.created_at.desc()).all()
     active_subs   = [s for s in subs if s.is_active]
@@ -1424,6 +1504,7 @@ def api_subscriptions_list():
 
 @smart_tech_bp.route('/api/subscriptions', methods=['POST'])
 @smart_tech_required
+@st_block_secretaire_write
 def api_subscription_create():
     from datetime import date as _date
     data         = request.get_json(silent=True) or {}
@@ -1458,6 +1539,7 @@ def api_subscription_create():
 
 @smart_tech_bp.route('/api/subscriptions/<int:sub_id>', methods=['PUT'])
 @smart_tech_required
+@st_block_secretaire_write
 def api_subscription_update(sub_id):
     from datetime import date as _date
     sub  = Subscription.query.get_or_404(sub_id)
@@ -1516,6 +1598,7 @@ def api_available_employees():
 
 @smart_tech_bp.route('/api/subscriptions/<int:sub_id>/pay', methods=['POST'])
 @smart_tech_required
+@st_block_secretaire_write
 def api_subscription_pay(sub_id):
     """Mark a manual subscription as paid (validated)."""
     from app.timezone_utils import now_comoros
@@ -1530,6 +1613,7 @@ def api_subscription_pay(sub_id):
 
 @smart_tech_bp.route('/api/subscriptions/<int:sub_id>', methods=['DELETE'])
 @smart_tech_required
+@st_block_secretaire_write
 def api_subscription_delete(sub_id):
     sub = Subscription.query.get_or_404(sub_id)
     db.session.delete(sub)
@@ -1540,7 +1624,7 @@ def api_subscription_delete(sub_id):
 # ── Expenses ────────────────────────────────────────────────────────────────
 
 @smart_tech_bp.route('/depenses')
-@st_admin_or_secretaire_required
+@st_admin_secretaire_or_comptable_required
 def depenses_page():
     from app.timezone_utils import now_comoros
     from datetime import date
@@ -1580,6 +1664,7 @@ def api_expenses_list():
 
 @smart_tech_bp.route('/api/expenses', methods=['POST'])
 @smart_tech_required
+@st_block_secretaire_write
 def api_expense_create():
     from datetime import date as _date
     data        = request.get_json(silent=True) or {}
@@ -1606,6 +1691,7 @@ def api_expense_create():
 
 @smart_tech_bp.route('/api/expenses/<int:exp_id>', methods=['PUT'])
 @smart_tech_required
+@st_block_secretaire_write
 def api_expense_update(exp_id):
     from datetime import date as _date
     exp  = Expense.query.get_or_404(exp_id)
@@ -1624,6 +1710,7 @@ def api_expense_update(exp_id):
 
 @smart_tech_bp.route('/api/expenses/<int:exp_id>', methods=['DELETE'])
 @smart_tech_required
+@st_block_secretaire_write
 def api_expense_delete(exp_id):
     exp = Expense.query.get_or_404(exp_id)
     db.session.delete(exp)
@@ -1634,7 +1721,7 @@ def api_expense_delete(exp_id):
 # ── Stock ───────────────────────────────────────────────────────────────────
 
 @smart_tech_bp.route('/stock')
-@st_admin_required
+@st_admin_or_comptable_required
 def stock_page():
     from app.models import StockItem
     items = StockItem.query.order_by(StockItem.name).all()
@@ -1719,7 +1806,7 @@ def api_stock_delete(item_id):
 # ── Recettes (ventes de stock) ─────────────────────────────────────────────────
 
 @smart_tech_bp.route('/recettes-stock')
-@st_admin_or_secretaire_required
+@st_admin_secretaire_or_comptable_required
 def recettes_stock_page():
     from app.models import StockItem, StockSale
     items = StockItem.query.order_by(StockItem.name).all()
@@ -1734,7 +1821,7 @@ def recettes_stock_page():
 
 
 @smart_tech_bp.route('/api/stock/sales', methods=['GET'])
-@st_admin_or_secretaire_required
+@st_admin_secretaire_or_comptable_required
 def api_stock_sales_list():
     from app.models import StockSale
     sales = StockSale.query.order_by(StockSale.sold_at.desc()).limit(200).all()
@@ -2648,6 +2735,210 @@ def api_licences_request_cancel(req_id):
     return jsonify({'ok': True})
 
 
+# ── Licences Pro ────────────────────────────────────────────────────────────
+# Même principe que les cartes biométriques : le DG valide la demande côté
+# DGRTR, puis c'est Smart Tech qui valide l'impression et imprime depuis son
+# propre dashboard — la page DT (dgrtr_licence_pro_print) reste en lecture
+# seule à partir de là.
+
+@smart_tech_bp.route('/licences-pro')
+@st_no_secretaire_required
+def licence_pro_page():
+    # licence_pro_pending_count (its own nav badge) already comes from the
+    # inject_licences_pending_count context processor — passing pending_count
+    # here would shadow the Permis nav badge's own value for this page only.
+    return render_template('smart_tech_licence_pro.html')
+
+
+@smart_tech_bp.route('/api/licences-pro/requests')
+@smart_tech_required
+def api_licences_pro_requests():
+    """Demandes de Licence Pro validées par le DG, en attente de validation Smart Tech."""
+    from app.models import LicenceProRequest
+    reqs = (LicenceProRequest.query
+            .filter_by(status='validated', smarttech_print_validated=False)
+            .order_by(LicenceProRequest.validated_at.asc())
+            .all())
+    return jsonify([r.to_dict() for r in reqs])
+
+
+@smart_tech_bp.route('/api/licences-pro/requests/awaiting-print')
+@smart_tech_required
+def api_licences_pro_awaiting_print():
+    """Déjà validées par Smart Tech — prêtes à être imprimées."""
+    from app.models import LicenceProRequest
+    reqs = (LicenceProRequest.query
+            .filter_by(status='validated', smarttech_print_validated=True)
+            .order_by(LicenceProRequest.smarttech_validated_at.asc())
+            .all())
+    return jsonify([r.to_dict() for r in reqs])
+
+
+@smart_tech_bp.route('/api/licences-pro/requests/<int:req_id>/validate', methods=['POST'])
+@smart_tech_required
+def api_licences_pro_request_validate(req_id):
+    from app.models import LicenceProRequest
+    from app.timezone_utils import now_comoros
+    req = LicenceProRequest.query.get_or_404(req_id)
+    if req.status != 'validated':
+        return jsonify({'error': "Cette licence pro n'est pas (ou plus) validée par le Directeur Général."}), 409
+    if req.smarttech_print_validated:
+        return jsonify({'error': 'Déjà validée.'}), 409
+    req.smarttech_print_validated = True
+    req.smarttech_validated_by = current_user.username
+    req.smarttech_validated_at = now_comoros()
+    req.smarttech_print_price = float(SmartTechSetting.get('licence_pro_print_price', 0))
+    db.session.commit()
+    return jsonify({'ok': True, 'request': req.to_dict()})
+
+
+@smart_tech_bp.route('/api/licences-pro/requests/history')
+@smart_tech_required
+def api_licences_pro_requests_history():
+    """All Smart Tech-validated (+ printed) Licence Pro requests, newest first.
+    Supports ?from=dd/mm/yyyy&to=dd/mm/yyyy — same date-coalescing logic as the
+    driver's license history: printed_at for a printed request, Smart Tech's
+    own smarttech_validated_at otherwise."""
+    from datetime import datetime, timedelta
+    from app.models import LicenceProRequest
+    event_date = db.func.coalesce(LicenceProRequest.printed_at, LicenceProRequest.smarttech_validated_at)
+    q = LicenceProRequest.query.filter(
+        LicenceProRequest.smarttech_print_validated == True,
+        LicenceProRequest.status.in_(['validated', 'printed']),
+    )
+    date_from = request.args.get('from')
+    date_to   = request.args.get('to')
+    if date_from:
+        try:
+            q = q.filter(event_date >= datetime.strptime(date_from, '%d/%m/%Y'))
+        except ValueError:
+            pass
+    if date_to:
+        try:
+            end = datetime.strptime(date_to, '%d/%m/%Y') + timedelta(days=1)
+            q = q.filter(event_date < end)
+        except ValueError:
+            pass
+    reqs = q.order_by(event_date.desc()).all()
+    return jsonify([r.to_dict() for r in reqs])
+
+
+@smart_tech_bp.route('/api/rapport-mensuel-licences-pro')
+@smart_tech_required
+def api_rapport_mensuel_licences_pro():
+    if current_user.role not in ('admin', 'comptable'):
+        abort(403)
+    from datetime import datetime
+    from app.models import LicenceProRequest, LICENCE_PRO_ACTIVITES
+
+    month_str = request.args.get('month', '')
+    try:
+        month_date = datetime.strptime(month_str, '%Y-%m')
+    except (ValueError, TypeError):
+        from app.timezone_utils import now_comoros
+        today = now_comoros().date()
+        month_date = datetime(today.year, today.month, 1)
+
+    month_start = datetime(month_date.year, month_date.month, 1)
+    if month_date.month == 12:
+        month_end = datetime(month_date.year + 1, 1, 1)
+    else:
+        month_end = datetime(month_date.year, month_date.month + 1, 1)
+
+    # A request validated one month can be printed the next — count it under
+    # the month it was actually printed, not the (earlier) validation month.
+    event_date = db.func.coalesce(LicenceProRequest.printed_at, LicenceProRequest.smarttech_validated_at)
+    q = (LicenceProRequest.query
+         .filter(LicenceProRequest.smarttech_print_validated == True)
+         .filter(LicenceProRequest.status.in_(['validated', 'printed']))
+         .filter(event_date >= month_start)
+         .filter(event_date < month_end))
+
+    reqs = q.order_by(event_date.asc()).all()
+
+    ISLANDS = ['Grande Comore', 'Anjouan', 'Moheli']
+
+    rows = []
+    total_amount = 0.0
+    for r in reqs:
+        lic = r.license
+        unit_price = float(r.smarttech_print_price or 0)
+        total_amount += unit_price
+        rows.append({
+            'lp_number':              r.lp_number,
+            'holder_name':            lic.holder_name      if lic else '',
+            'holder_firstname':       lic.holder_firstname if lic else '',
+            'holder_island':          lic.holder_island    if lic else '',
+            'activite_type':         r.activite_type or '',
+            'activite_label':        LICENCE_PRO_ACTIVITES.get(r.activite_type, {}).get('label', ''),
+            'zone_activite':         r.zone_activite,
+            'smarttech_validated_by': r.smarttech_validated_by or '',
+            'smarttech_validated_at': r.smarttech_validated_at.strftime('%d/%m/%Y %H:%M') if r.smarttech_validated_at else '',
+            'status':                 r.status,
+            'unit_price':             unit_price,
+        })
+
+    islands_breakdown = []
+    for island in ISLANDS:
+        island_rows = [r for r in rows if r['holder_island'] == island]
+        islands_breakdown.append({
+            'island': island,
+            'count':  len(island_rows),
+            'amount': sum(r['unit_price'] for r in island_rows),
+        })
+
+    months_fr = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+                 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
+    month_label = months_fr[month_date.month - 1] + ' ' + str(month_date.year)
+
+    return jsonify({
+        'month':             month_label,
+        'month_iso':         month_date.strftime('%Y-%m'),
+        'nb_total':          len(rows),
+        'unit_price':        float(SmartTechSetting.get('licence_pro_print_price', 0)),
+        'total_amount':      total_amount,
+        'islands_breakdown': islands_breakdown,
+        'rows':              rows,
+    })
+
+
+@smart_tech_bp.route('/licences-pro/<int:req_id>/print')
+@smart_tech_required
+def licence_pro_print(req_id):
+    from app.models import LicenceProRequest, LicenseSetting, LICENCE_PRO_ACTIVITES
+    req = LicenceProRequest.query.get_or_404(req_id)
+    if not req.smarttech_print_validated:
+        abort(403)
+    if req.status == 'printed' and req.reprint_status != 'approved':
+        abort(403)
+    if req.status not in ('validated', 'printed'):
+        abort(403)
+    lic = req.license
+    settings = LicenseSetting.get()
+    front_title = LICENCE_PRO_ACTIVITES.get(req.activite_type, {}).get(
+        'print_title', 'Licence Professionnelle de Transport Public et Taxi'
+    )
+
+    import qrcode, io, base64 as _b64
+    qr_data_uri = None
+    if lic:
+        _qr = qrcode.QRCode(box_size=5, border=2)
+        _qr.add_data(f'LICENCE_PRO:{req.lp_number}')
+        _qr.make(fit=True)
+        _img = _qr.make_image(fill_color='black', back_color='white').convert('RGBA')
+        _img.putdata([(255, 255, 255, 0) if px[0] > 200 and px[1] > 200 and px[2] > 200 else px
+                      for px in _img.getdata()])
+        _buf = io.BytesIO()
+        _img.save(_buf, format='PNG')
+        qr_data_uri = 'data:image/png;base64,' + _b64.b64encode(_buf.getvalue()).decode('ascii')
+
+    return render_template(
+        'dgrtr_licence_pro_print.html',
+        req=req, lic=lic, settings=settings, qr_data_uri=qr_data_uri, front_title=front_title,
+        readonly=False,
+    )
+
+
 # ── Visite Technique ───────────────────────────────────────────────────────
 
 @smart_tech_bp.route('/visite-technique')
@@ -3006,13 +3297,13 @@ def licences_card_preview(license_id):
 # ── Employés ──────────────────────────────────────────────────────────────────
 
 @smart_tech_bp.route('/employes')
-@st_admin_required
+@st_admin_or_secretaire_required
 def employes_page():
     return render_template('smart_tech_employes.html')
 
 
 @smart_tech_bp.route('/api/employes', methods=['GET'])
-@st_admin_required
+@st_admin_or_secretaire_required
 def api_employes_list():
     employees = Employee.query.order_by(Employee.last_name, Employee.first_name).all()
     return jsonify([e.to_dict() for e in employees])
@@ -3020,10 +3311,34 @@ def api_employes_list():
 
 
 @smart_tech_bp.route('/api/employes', methods=['POST'])
-@st_admin_required
+@st_admin_or_secretaire_required
 def api_employe_create():
     import datetime as dt
+    from app.models import EmployeeChangeRequest
     data = request.get_json()
+
+    if current_user.role == 'secretaire':
+        # Secretaire cannot create accounts/login access nor create directly —
+        # submits a request for admin approval instead.
+        if not data.get('first_name') or not data.get('last_name') or not data.get('position'):
+            return jsonify({'error': 'Prénom, nom et poste sont requis.'}), 400
+        req = EmployeeChangeRequest(
+            action='create',
+            first_name=data['first_name'].strip(),
+            last_name=data['last_name'].strip(),
+            phone=data.get('phone', '').strip() or None,
+            email=data.get('email', '').strip() or None,
+            island=data.get('island', '').strip() or None,
+            position=data['position'].strip(),
+            salary=float(data.get('salary') or 0),
+            hire_date=dt.date.fromisoformat(data['hire_date']) if data.get('hire_date') else None,
+            notes=data.get('notes', '').strip() or None,
+            requested_by=current_user.username,
+        )
+        db.session.add(req)
+        db.session.commit()
+        return jsonify({'pending': True, 'request': req.to_dict()}), 201
+
     has_account  = bool(data.get('has_account', False))
     username     = (data.get('username') or '').strip()
     password     = (data.get('password') or '').strip()
@@ -3124,12 +3439,93 @@ def api_employe_update(emp_id):
 
 
 @smart_tech_bp.route('/api/employes/<int:emp_id>', methods=['DELETE'])
-@st_admin_required
+@st_admin_or_secretaire_required
 def api_employe_delete(emp_id):
+    from app.models import EmployeeChangeRequest
     emp = Employee.query.get_or_404(emp_id)
+
+    if current_user.role == 'secretaire':
+        existing = EmployeeChangeRequest.query.filter_by(
+            action='delete', employee_id=emp.id, status='pending',
+        ).first()
+        if existing:
+            return jsonify({'error': 'Une demande de suppression est déjà en attente pour cet employé.'}), 409
+        req = EmployeeChangeRequest(
+            action='delete', employee_id=emp.id,
+            first_name=emp.first_name, last_name=emp.last_name, island=emp.island,
+            position=emp.position, salary=emp.salary,
+            requested_by=current_user.username,
+        )
+        db.session.add(req)
+        db.session.commit()
+        return jsonify({'pending': True, 'request': req.to_dict()}), 201
+
     db.session.delete(emp)
     db.session.commit()
     return jsonify({'ok': True})
+
+
+# ── Employee change requests (secretaire add/delete → admin approval) ────────
+
+@smart_tech_bp.route('/api/employee-requests')
+@st_admin_or_secretaire_required
+def api_employee_requests_list():
+    from app.models import EmployeeChangeRequest
+    q = EmployeeChangeRequest.query
+    if current_user.role == 'secretaire':
+        q = q.filter_by(requested_by=current_user.username)
+    reqs = q.order_by(EmployeeChangeRequest.requested_at.desc()).all()
+    return jsonify([r.to_dict() for r in reqs])
+
+
+@smart_tech_bp.route('/api/employee-requests/<int:req_id>/approve', methods=['POST'])
+@st_admin_required
+def api_employee_request_approve(req_id):
+    from app.timezone_utils import now_comoros
+    from app.models import EmployeeChangeRequest
+    req = EmployeeChangeRequest.query.get_or_404(req_id)
+    if req.status != 'pending':
+        return jsonify({'error': 'Cette demande a déjà été traitée.'}), 409
+    data = request.get_json(silent=True) or {}
+
+    if req.action == 'create':
+        emp = Employee(
+            first_name=req.first_name, last_name=req.last_name, phone=req.phone,
+            email=req.email, island=req.island, position=req.position,
+            salary=req.salary or 0, hire_date=req.hire_date, notes=req.notes,
+            created_by=req.requested_by,
+        )
+        db.session.add(emp)
+        db.session.flush()
+        req.employee_id = emp.id
+    else:  # delete
+        emp = Employee.query.get(req.employee_id)
+        if emp:
+            db.session.delete(emp)
+
+    req.status         = 'approved'
+    req.reviewed_by     = current_user.username
+    req.reviewed_at      = now_comoros()
+    req.review_comment  = (data.get('comment') or '').strip() or None
+    db.session.commit()
+    return jsonify({'ok': True, 'request': req.to_dict()})
+
+
+@smart_tech_bp.route('/api/employee-requests/<int:req_id>/reject', methods=['POST'])
+@st_admin_required
+def api_employee_request_reject(req_id):
+    from app.timezone_utils import now_comoros
+    from app.models import EmployeeChangeRequest
+    req = EmployeeChangeRequest.query.get_or_404(req_id)
+    if req.status != 'pending':
+        return jsonify({'error': 'Cette demande a déjà été traitée.'}), 409
+    data = request.get_json(silent=True) or {}
+    req.status         = 'rejected'
+    req.reviewed_by    = current_user.username
+    req.reviewed_at     = now_comoros()
+    req.review_comment = (data.get('comment') or '').strip() or None
+    db.session.commit()
+    return jsonify({'ok': True, 'request': req.to_dict()})
 
 
 # ── Backup / Restore ─────────────────────────────────────────────────────────
@@ -3546,6 +3942,8 @@ def api_assurance_movements():
             'insurance_id':    ins.id,
             'company_name':    ins.company_name,
             'island':          ins.island,
+            'address':         ins.address,
+            'phone':           ins.phone,
             'activations':     activations,
             'renewals':        renewals,
             'active_vehicles': active,
@@ -3593,6 +3991,7 @@ def rapport_journalier_page():
     return render_template(
         'smart_tech_rapport_journalier.html',
         today=today.isoformat(),
+        current_month=today.strftime('%Y-%m'),
     )
 
 
@@ -3603,14 +4002,34 @@ def api_rapport_journalier():
     from datetime import date as date_type, datetime, timedelta
     from sqlalchemy import func
 
-    day_str = request.args.get('date', '')
-    try:
-        day = date_type.fromisoformat(day_str)
-    except (ValueError, TypeError):
-        day = now_comoros().date()
-
-    day_start = datetime(day.year, day.month, day.day, 0, 0, 0)
-    day_end   = datetime(day.year, day.month, day.day, 23, 59, 59)
+    month_str = request.args.get('month', '').strip()
+    if month_str:
+        try:
+            month_date = datetime.strptime(month_str, '%Y-%m')
+        except ValueError:
+            today = now_comoros().date()
+            month_date = datetime(today.year, today.month, 1)
+        mode = 'month'
+        day_start = datetime(month_date.year, month_date.month, 1)
+        if month_date.month == 12:
+            day_end = datetime(month_date.year + 1, 1, 1) - timedelta(seconds=1)
+        else:
+            day_end = datetime(month_date.year, month_date.month + 1, 1) - timedelta(seconds=1)
+        months_fr = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+                     'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
+        period_label = months_fr[month_date.month - 1] + ' ' + str(month_date.year)
+        period_iso = month_date.strftime('%Y-%m')
+    else:
+        day_str = request.args.get('date', '')
+        try:
+            day = date_type.fromisoformat(day_str)
+        except (ValueError, TypeError):
+            day = now_comoros().date()
+        mode = 'day'
+        day_start = datetime(day.year, day.month, day.day, 0, 0, 0)
+        day_end   = datetime(day.year, day.month, day.day, 23, 59, 59)
+        period_label = day.strftime('%d/%m/%Y')
+        period_iso = day.isoformat()
 
     q = QRCodePayment.query.filter(
         QRCodePayment.status == 'paid',
@@ -3650,13 +4069,14 @@ def api_rapport_journalier():
             'owner_island':  v.owner_island if v else '—',
             'payment_type':  p.payment_type,
             'amount':        float(p.amount),
-            'paid_at':       p.paid_at.strftime('%H:%M') if p.paid_at else '—',
+            'paid_at':       (p.paid_at.strftime('%d/%m %H:%M') if mode == 'month' else p.paid_at.strftime('%H:%M')) if p.paid_at else '—',
             'recorded_by':   p.recorded_by or '—',
         })
 
     return jsonify({
-        'date':            day.strftime('%d/%m/%Y'),
-        'date_iso':        day.isoformat(),
+        'date':            period_label,
+        'date_iso':        period_iso,
+        'mode':            mode,
         'nb_total':        len(payments),
         'nb_activations':  len(activations),
         'nb_renewals':     len(renewals),
@@ -3675,6 +4095,7 @@ def rapport_journalier_vt_page():
     return render_template(
         'smart_tech_rapport_journalier_vt.html',
         today=today.isoformat(),
+        current_month=today.strftime('%Y-%m'),
     )
 
 
@@ -3683,16 +4104,36 @@ def rapport_journalier_vt_page():
 def api_rapport_journalier_vt():
     from app.models import TechnicalInspection
     from app.timezone_utils import now_comoros
-    from datetime import date as date_type, datetime
+    from datetime import date as date_type, datetime, timedelta
 
-    day_str = request.args.get('date', '')
-    try:
-        day = date_type.fromisoformat(day_str)
-    except (ValueError, TypeError):
-        day = now_comoros().date()
-
-    day_start = datetime(day.year, day.month, day.day, 0, 0, 0)
-    day_end   = datetime(day.year, day.month, day.day, 23, 59, 59)
+    month_str = request.args.get('month', '').strip()
+    if month_str:
+        try:
+            month_date = datetime.strptime(month_str, '%Y-%m')
+        except ValueError:
+            today = now_comoros().date()
+            month_date = datetime(today.year, today.month, 1)
+        mode = 'month'
+        day_start = datetime(month_date.year, month_date.month, 1)
+        if month_date.month == 12:
+            day_end = datetime(month_date.year + 1, 1, 1) - timedelta(seconds=1)
+        else:
+            day_end = datetime(month_date.year, month_date.month + 1, 1) - timedelta(seconds=1)
+        months_fr = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+                     'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
+        period_label = months_fr[month_date.month - 1] + ' ' + str(month_date.year)
+        period_iso = month_date.strftime('%Y-%m')
+    else:
+        day_str = request.args.get('date', '')
+        try:
+            day = date_type.fromisoformat(day_str)
+        except (ValueError, TypeError):
+            day = now_comoros().date()
+        mode = 'day'
+        day_start = datetime(day.year, day.month, day.day, 0, 0, 0)
+        day_end   = datetime(day.year, day.month, day.day, 23, 59, 59)
+        period_label = day.strftime('%d/%m/%Y')
+        period_iso = day.isoformat()
 
     q = _vti_q().filter(
         TechnicalInspection.smarttech_print_validated == True,
@@ -3724,13 +4165,14 @@ def api_rapport_journalier_vt():
             'owner_island':  v.owner_island if v else '—',
             'duration_months': i.duration_months or 12,
             'amount':        float(i.price_kmf or 0),
-            'validated_at':  i.smarttech_validated_at.strftime('%H:%M') if i.smarttech_validated_at else '—',
+            'validated_at':  (i.smarttech_validated_at.strftime('%d/%m %H:%M') if mode == 'month' else i.smarttech_validated_at.strftime('%H:%M')) if i.smarttech_validated_at else '—',
             'recorded_by':   i.smarttech_validated_by or '—',
         })
 
     return jsonify({
-        'date':         day.strftime('%d/%m/%Y'),
-        'date_iso':     day.isoformat(),
+        'date':         period_label,
+        'date_iso':     period_iso,
+        'mode':         mode,
         'nb_total':     len(inspections),
         'nb_12':        nb_12,
         'nb_court':     nb_court,
@@ -3739,10 +4181,22 @@ def api_rapport_journalier_vt():
     })
 
 
+@smart_tech_bp.route('/rapport-mensuel-permis')
+@st_admin_or_comptable_required
+def rapport_mensuel_permis_page():
+    return render_template('smart_tech_rapport_mensuel_permis.html')
+
+
+@smart_tech_bp.route('/rapport-mensuel-licence-pro')
+@st_admin_or_comptable_required
+def rapport_mensuel_licence_pro_page():
+    return render_template('smart_tech_rapport_mensuel_licence_pro.html')
+
+
 @smart_tech_bp.route('/api/rapport-mensuel-licences')
 @smart_tech_required
 def api_rapport_mensuel_licences():
-    if current_user.role != 'admin':
+    if current_user.role not in ('admin', 'comptable'):
         abort(403)
     from datetime import datetime
     from app.models import DriverLicense

@@ -1139,18 +1139,16 @@ def webhook():
                 ))
                 db.session.commit()
         elif isinstance(fine_payload, dict) and fine_payload.get('type') == 'practice_exam_payment_request':
-            from app.models import PracticeAttempt, ExamSetting, ExamQuestion
-            import random as _random
+            from app.models import PracticeAttempt, ExamSetting, build_themed_exam_sample
 
             attempt_id = fine_payload.get('attempt_id')
             attempt = PracticeAttempt.query.get(int(attempt_id)) if attempt_id else None
             if attempt and attempt.status == 'pending_payment':
                 settings = ExamSetting.get()
-                active_qs = ExamQuestion.query.filter_by(is_active=True).all()
                 payment_time = payment.paid_at or now_comoros()
                 citizen_label = f"App Citoyen / {payment.payer_name or payment.phone_number or 'Inconnu'}"
-                if settings.questions_per_exam > 0 and len(active_qs) >= settings.questions_per_exam:
-                    chosen = _random.sample(active_qs, settings.questions_per_exam)
+                if settings.questions_per_exam > 0 and not settings.theme_deficits():
+                    chosen = build_themed_exam_sample(settings)
                     attempt.question_ids = json.dumps([q.id for q in chosen])
                     attempt.total_questions = len(chosen)
                     attempt.min_correct_required = settings.min_correct_to_pass

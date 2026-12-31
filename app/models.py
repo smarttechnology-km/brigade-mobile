@@ -5,7 +5,7 @@ from flask_login import UserMixin
 from sqlalchemy import event
 import uuid
 import json
-from app.timezone_utils import now_comoros
+from app.timezone_utils import now_comoros, COMOROS_TZ
 
 
 def _cloud_url(stored_value, local_folder):
@@ -1510,7 +1510,10 @@ class Subscription(db.Model):
             'phone_id':       self.phone_id,
             'phone_label':    (f"{self.phone.phone_code} — {self.phone.brand} {self.phone.model}" if self.phone else None),
             'employee_id':    self.employee_id,
-            'employee_label': (f"{self.employee.full_name} — {self.employee.position}" if self.employee else None),
+            'employee_label':  (f"{self.employee.full_name} — {self.employee.position}" if self.employee else None),
+            'employee_island': (self.employee.island if self.employee else None),
+            'employee_phone':  (self.employee.phone if self.employee else None),
+            'employee_hire_date': (self.employee.hire_date.strftime('%d/%m/%Y') if self.employee and self.employee.hire_date else None),
             'notes':        self.notes,
             'is_active':    self.is_active,
             'monthly_cost': round(self.monthly_cost(), 2),
@@ -2015,6 +2018,14 @@ class LicenceProRequest(db.Model):
     reprint_requested_at  = db.Column(db.DateTime, nullable=True)
     reprint_approved_by   = db.Column(db.String(100), nullable=True)
     reprint_approved_at   = db.Column(db.DateTime, nullable=True)
+    # Printing itself moved to Smart Tech (like the driver's license biometric
+    # card): once the DG validates (status='validated'), Smart Tech must
+    # validate it again here before the print button unlocks on their side —
+    # the DT's own print page stays read-only (see dgrtr_licence_pro_print).
+    smarttech_print_validated = db.Column(db.Boolean, nullable=False, default=False)
+    smarttech_validated_by    = db.Column(db.String(100), nullable=True)
+    smarttech_validated_at    = db.Column(db.DateTime, nullable=True)
+    smarttech_print_price     = db.Column(db.Float, nullable=True)  # snapshot of licence_pro_print_price at validation
 
     license = db.relationship('DriverLicense', backref=db.backref('licence_pro_requests', lazy='dynamic'))
 
@@ -2053,6 +2064,10 @@ class LicenceProRequest(db.Model):
             'reprint_requested_at': self.reprint_requested_at.strftime('%d/%m/%Y %H:%M') if self.reprint_requested_at else '',
             'reprint_approved_by':  self.reprint_approved_by or '',
             'reprint_approved_at':  self.reprint_approved_at.strftime('%d/%m/%Y %H:%M') if self.reprint_approved_at else '',
+            'smarttech_print_validated': self.smarttech_print_validated,
+            'smarttech_validated_by':    self.smarttech_validated_by or '',
+            'smarttech_validated_at':    self.smarttech_validated_at.strftime('%d/%m/%Y %H:%M') if self.smarttech_validated_at else '',
+            'smarttech_print_price':     float(self.smarttech_print_price) if self.smarttech_print_price is not None else 0,
         }
 
 
@@ -2622,6 +2637,13 @@ class AutoEcole(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=now_comoros)
     created_by = db.Column(db.String(100), nullable=True)
 
+    # Validation des documents par le DGRTR (agrément, patente, contrat de bail...) —
+    # tant que False, l'auto-école n'a accès qu'à ses pages Documents et Examen
+    # (voir _require_auto_ecole_account dans routes.py).
+    documents_validated = db.Column(db.Boolean, nullable=False, default=False)
+    documents_validated_at = db.Column(db.DateTime, nullable=True)
+    documents_validated_by = db.Column(db.String(100), nullable=True)
+
     def to_dict(self):
         dossiers = self.dossiers.all()
         completed = [d for d in dossiers if d.status == 'complet']
@@ -2641,6 +2663,9 @@ class AutoEcole(db.Model):
             'is_active': self.is_active,
             'created_at': self.created_at.strftime('%d/%m/%Y') if self.created_at else '',
             'created_by': self.created_by or '',
+            'documents_validated': self.documents_validated,
+            'documents_validated_at': self.documents_validated_at.strftime('%d/%m/%Y %H:%M') if self.documents_validated_at else '',
+            'documents_validated_by': self.documents_validated_by or '',
             'total_candidats': len(dossiers),
             'candidats_avec_permis': len(completed),
             'vehicules': [v.to_dict() for v in vehicules],
@@ -2821,13 +2846,26 @@ class ExamQuestion(db.Model):
     # keeping the official bank shared but auditable and moderated.
     created_by_auto_ecole_id = db.Column(db.Integer, db.ForeignKey('auto_ecoles.id'), nullable=True)
     updated_by_auto_ecole_id = db.Column(db.Integer, db.ForeignKey('auto_ecoles.id'), nullable=True)
+    theme = db.Column(db.String(80), nullable=True)
 
     created_by_auto_ecole = db.relationship('AutoEcole', foreign_keys=[created_by_auto_ecole_id])
     updated_by_auto_ecole = db.relationship('AutoEcole', foreign_keys=[updated_by_auto_ecole_id])
 
+    THEMES = [
+        'Signalisation et Panneaux',
+        'Marquage au sol',
+        'Priorités et Intersections',
+        'Circulation et Dépassement',
+        'Vitesse et Distance de Sécurité',
+        'Sécurité Routière et Comportement',
+        'Mécanique et Équipement du Véhicule',
+        'Permis Secours et Conduite Responsable',
+    ]
+
     def to_dict(self, include_correct=False):
         data = {
             'id': self.id,
+            'theme': self.theme or '',
             'question_text': self.question_text,
             'image_filename': self.image_filename or '',
             'image_url': _cloud_url(self.image_filename, 'exam_questions') if self.image_filename else '',
@@ -2863,11 +2901,15 @@ class ExamSetting(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     questions_per_exam = db.Column(db.Integer, nullable=False, default=20)
     exam_date = db.Column(db.Date, nullable=True)
+    exam_open_time = db.Column(db.Time, nullable=True)  # heure d'ouverture le jour J — minuit (00:00) si non renseignée
     session_duration_minutes = db.Column(db.Integer, nullable=False, default=30)
     min_correct_to_pass = db.Column(db.Integer, nullable=False, default=15)
     link_token = db.Column(db.String(32), nullable=True)  # jeton d'accès à la page DrivingTest — régénéré à chaque nouvelle ouverture d'examen
+    theme_counts_json = db.Column(db.Text, nullable=True)  # JSON {theme: count} — questions_per_exam est dérivé de la somme
     updated_at = db.Column(db.DateTime, nullable=True)
     updated_by = db.Column(db.String(100), nullable=True)
+
+    MAX_TOTAL_QUESTIONS = 40
 
     @classmethod
     def get(cls):
@@ -2881,13 +2923,64 @@ class ExamSetting(db.Model):
     @property
     def is_open(self):
         """La page DrivingTest n'est réellement accessible aux candidats qu'à partir
-        de la date fixée (pas avant), même si cette date est déjà enregistrée."""
-        return self.exam_date is not None and now_comoros().date() >= self.exam_date
+        de la date et de l'heure d'ouverture fixées (pas avant), même si cette date
+        est déjà enregistrée."""
+        import datetime as _dt
+        if self.exam_date is None:
+            return False
+        open_dt = _dt.datetime.combine(self.exam_date, self.exam_open_time or _dt.time.min)
+        open_dt = open_dt.replace(tzinfo=COMOROS_TZ)
+        return now_comoros() >= open_dt
+
+    def get_theme_counts(self):
+        """Nombre de questions configuré par thème — {theme: count}, toujours les
+        8 thèmes officiels (0 si jamais configuré)."""
+        import json
+        try:
+            data = json.loads(self.theme_counts_json) if self.theme_counts_json else {}
+        except Exception:
+            data = {}
+        return {t: int(data.get(t, 0) or 0) for t in ExamQuestion.THEMES}
+
+    def set_theme_counts(self, counts):
+        """Enregistre la répartition par thème et dérive questions_per_exam comme
+        la somme des 8 compteurs (plafonnée à MAX_TOTAL_QUESTIONS)."""
+        import json
+        clean = {t: max(0, int(counts.get(t, 0) or 0)) for t in ExamQuestion.THEMES}
+        total = sum(clean.values())
+        if total > self.MAX_TOTAL_QUESTIONS:
+            raise ValueError(f"Le total ({total}) dépasse le maximum autorisé de {self.MAX_TOTAL_QUESTIONS} questions.")
+        self.theme_counts_json = json.dumps(clean, ensure_ascii=False)
+        self.questions_per_exam = total
+
+    def theme_deficits(self):
+        """{theme: questions manquantes} pour les thèmes dont le compteur configuré
+        dépasse le nombre de questions actives disponibles dans ce thème — utilisé
+        pour bloquer le démarrage d'un examen/pratique et alerter l'admin."""
+        from sqlalchemy import func
+        counts = self.get_theme_counts()
+        active_by_theme = dict(
+            db.session.query(ExamQuestion.theme, func.count(ExamQuestion.id))
+            .filter(ExamQuestion.is_active == True)
+            .group_by(ExamQuestion.theme)
+            .all()
+        )
+        deficits = {}
+        for theme, needed in counts.items():
+            if needed <= 0:
+                continue
+            have = active_by_theme.get(theme, 0)
+            if needed > have:
+                deficits[theme] = needed - have
+        return deficits
 
     def to_dict(self):
         return {
             'questions_per_exam': self.questions_per_exam,
+            'theme_counts': self.get_theme_counts(),
+            'theme_deficits': self.theme_deficits(),
             'exam_date': self.exam_date.strftime('%Y-%m-%d') if self.exam_date else '',
+            'exam_open_time': self.exam_open_time.strftime('%H:%M') if self.exam_open_time else '00:00',
             'session_duration_minutes': self.session_duration_minutes,
             'min_correct_to_pass': self.min_correct_to_pass,
             'is_active': self.exam_date is not None,
@@ -2896,6 +2989,33 @@ class ExamSetting(db.Model):
             'updated_at': self.updated_at.strftime('%d/%m/%Y %H:%M') if self.updated_at else '',
             'updated_by': self.updated_by or '',
         }
+
+
+def build_themed_exam_sample(settings):
+    """Pioche des questions actives selon la répartition par thème configurée dans
+    `settings` (ExamSetting). Les questions sont regroupées par thème : un thème
+    tiré au hasard est entièrement épuisé (ses questions mélangées entre elles)
+    avant de passer à un autre thème tiré au hasard, jusqu'à épuisement de tous
+    les thèmes configurés. Lève ValueError si un thème n'a pas assez de questions
+    actives disponibles — les appelants doivent vérifier `settings.theme_deficits()`
+    en amont pour renvoyer une erreur claire côté utilisateur plutôt que de laisser
+    cette exception remonter."""
+    import random
+    counts = settings.get_theme_counts()
+    if sum(counts.values()) <= 0:
+        raise ValueError("Aucune question configurée par thème.")
+    themes = [theme for theme, n in counts.items() if n > 0]
+    random.shuffle(themes)
+    chosen = []
+    for theme in themes:
+        n = counts[theme]
+        pool = ExamQuestion.query.filter_by(is_active=True, theme=theme).all()
+        if len(pool) < n:
+            raise ValueError(
+                f"Thème « {theme} » : {len(pool)} question(s) active(s) disponible(s), {n} requise(s)."
+            )
+        chosen.extend(random.sample(pool, n))
+    return chosen
 
 
 class ExamAttempt(db.Model):
@@ -3345,6 +3465,58 @@ class DeletionRequest(db.Model):
             'object_label':   self.object_label or '',
             'status':         self.status,
             'reason':         self.reason or '',
+            'requested_by':   self.requested_by or '',
+            'requested_at':   self.requested_at.strftime('%d/%m/%Y %H:%M') if self.requested_at else '',
+            'reviewed_by':    self.reviewed_by or '',
+            'reviewed_at':    self.reviewed_at.strftime('%d/%m/%Y %H:%M') if self.reviewed_at else '',
+            'review_comment': self.review_comment or '',
+        }
+
+
+class EmployeeChangeRequest(db.Model):
+    """Secretaire-initiated employee add/delete requests awaiting admin approval.
+    Admin's own add/delete actions bypass this entirely — only used when a
+    'secretaire' SmartTechAccount submits the action."""
+    __tablename__ = 'employee_change_requests'
+    id           = db.Column(db.Integer, primary_key=True)
+    action       = db.Column(db.String(10), nullable=False)  # 'create' or 'delete'
+    employee_id  = db.Column(db.Integer, db.ForeignKey('st_employees.id'), nullable=True)
+    first_name   = db.Column(db.String(80))
+    last_name    = db.Column(db.String(80))
+    phone        = db.Column(db.String(30))
+    email        = db.Column(db.String(120))
+    island       = db.Column(db.String(50))
+    position     = db.Column(db.String(100))
+    salary       = db.Column(db.Float)
+    hire_date    = db.Column(db.Date)
+    notes        = db.Column(db.Text)
+    status       = db.Column(db.String(20), default='pending', nullable=False)  # pending / approved / rejected
+    requested_by = db.Column(db.String(80))
+    requested_at = db.Column(db.DateTime, default=now_comoros)
+    reviewed_by  = db.Column(db.String(80))
+    reviewed_at  = db.Column(db.DateTime)
+    review_comment = db.Column(db.Text)
+
+    employee = db.relationship('Employee', foreign_keys=[employee_id])
+
+    def to_dict(self):
+        snapshot_name = f'{self.first_name or ""} {self.last_name or ""}'.strip()
+        return {
+            'id':             self.id,
+            'action':         self.action,
+            'employee_id':    self.employee_id,
+            'full_name':      snapshot_name or (self.employee.full_name if self.employee else ''),
+            'first_name':     self.first_name,
+            'last_name':      self.last_name,
+            'phone':          self.phone,
+            'email':          self.email,
+            'island':         self.island,
+            'position':       self.position,
+            'salary':         self.salary,
+            'hire_date':      self.hire_date.strftime('%d/%m/%Y') if self.hire_date else None,
+            'hire_date_iso':  self.hire_date.isoformat() if self.hire_date else None,
+            'notes':          self.notes,
+            'status':         self.status,
             'requested_by':   self.requested_by or '',
             'requested_at':   self.requested_at.strftime('%d/%m/%Y %H:%M') if self.requested_at else '',
             'reviewed_by':    self.reviewed_by or '',

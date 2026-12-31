@@ -12,6 +12,8 @@ from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy import text
 import os
 import logging
+import fcntl
+import tempfile
 
 # Load variables from a local .env file (development convenience). In production
 # (Render), env vars are set directly in the dashboard and this is a no-op if no
@@ -24,6 +26,29 @@ logger = logging.getLogger(__name__)
 db = SQLAlchemy()
 login_manager = LoginManager()
 scheduler = BackgroundScheduler()
+# Kept open for the worker process's lifetime — closing it (or letting it get
+# garbage-collected) would release the flock below and let another worker also
+# start the scheduler. See the scheduler-start block in create_app().
+_scheduler_lock_fd = None
+
+
+def _acquire_scheduler_lock():
+    """True only for the first worker process (on this machine) to call this.
+    Gunicorn runs create_app() once per worker process — without this, scaling
+    past 1 worker would start every scheduled job (fine escalation, QR
+    regeneration, etc.) once per worker instead of once total. The lock is a
+    plain flock on a tmp file; the OS releases it automatically if this worker
+    ever exits, so a Gunicorn-respawned replacement worker reacquires it."""
+    global _scheduler_lock_fd
+    lock_path = os.path.join(tempfile.gettempdir(), 'police_scheduler.lock')
+    fd = open(lock_path, 'w')
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fd.close()
+        return False
+    _scheduler_lock_fd = fd
+    return True
 
 # In-memory storage — correctly enforced as long as the app runs as a single
 # gunicorn worker/process (current Render config). If workers or instances are
@@ -205,9 +230,12 @@ def create_app():
 
     # Skip scheduler initialization during Flask CLI invocations (e.g. flask db)
     # to avoid side effects while migration commands load the app multiple times.
-    # On Render with auto-scale, only instance 0 runs the scheduler to avoid duplicate jobs.
+    # On Render with auto-scale, only instance 0 runs the scheduler to avoid duplicate
+    # jobs across instances; _acquire_scheduler_lock() does the same within a single
+    # instance when Gunicorn runs more than one worker process.
     _render_instance = os.environ.get('RENDER_INSTANCE_ID', '0')
-    if not os.environ.get('FLASK_RUN_FROM_CLI') and _render_instance == '0':
+    if (not os.environ.get('FLASK_RUN_FROM_CLI') and _render_instance == '0'
+            and _acquire_scheduler_lock()):
         # Initialize scheduler only once.
         if not scheduler.running:
             scheduler.start()
@@ -941,6 +969,9 @@ def create_app():
                                 'manager_name':      "ALTER TABLE auto_ecoles ADD COLUMN manager_name VARCHAR(150)",
                                 'email':             "ALTER TABLE auto_ecoles ADD COLUMN email VARCHAR(150)",
                                 'instructors_count': "ALTER TABLE auto_ecoles ADD COLUMN instructors_count INTEGER",
+                                'documents_validated':    "ALTER TABLE auto_ecoles ADD COLUMN documents_validated BOOLEAN NOT NULL DEFAULT 0",
+                                'documents_validated_at': "ALTER TABLE auto_ecoles ADD COLUMN documents_validated_at DATETIME",
+                                'documents_validated_by': "ALTER TABLE auto_ecoles ADD COLUMN documents_validated_by VARCHAR(100)",
                             }
                             for col, sql in ae_col_defs.items():
                                 if col not in ae_cols:
@@ -965,6 +996,8 @@ def create_app():
                             es_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(exam_settings)")).fetchall()}
                             es_col_defs = {
                                 'link_token': "ALTER TABLE exam_settings ADD COLUMN link_token VARCHAR(32)",
+                                'theme_counts_json': "ALTER TABLE exam_settings ADD COLUMN theme_counts_json TEXT",
+                                'exam_open_time': "ALTER TABLE exam_settings ADD COLUMN exam_open_time TIME",
                             }
                             for col, sql in es_col_defs.items():
                                 if col not in es_cols:
@@ -986,6 +1019,7 @@ def create_app():
                                 'updated_by': "ALTER TABLE exam_questions ADD COLUMN updated_by VARCHAR(100)",
                                 'created_by_auto_ecole_id': "ALTER TABLE exam_questions ADD COLUMN created_by_auto_ecole_id INTEGER REFERENCES auto_ecoles(id)",
                                 'updated_by_auto_ecole_id': "ALTER TABLE exam_questions ADD COLUMN updated_by_auto_ecole_id INTEGER REFERENCES auto_ecoles(id)",
+                                'theme': "ALTER TABLE exam_questions ADD COLUMN theme VARCHAR(80)",
                             }
                             for col, sql in eq_col_defs.items():
                                 if col not in eq_cols:
@@ -1112,6 +1146,16 @@ def create_app():
                                 'receipt_number': "ALTER TABLE licence_pro_requests ADD COLUMN receipt_number VARCHAR(100)",
                             }
                             for col, sql in lpr_payment_col_defs.items():
+                                if col not in lpr_cols:
+                                    conn.execute(text(sql))
+                                    logger.info(f"Added licence_pro_requests.{col} column")
+                            lpr_smarttech_col_defs = {
+                                'smarttech_print_validated': "ALTER TABLE licence_pro_requests ADD COLUMN smarttech_print_validated BOOLEAN NOT NULL DEFAULT 0",
+                                'smarttech_validated_by':    "ALTER TABLE licence_pro_requests ADD COLUMN smarttech_validated_by VARCHAR(100)",
+                                'smarttech_validated_at':    "ALTER TABLE licence_pro_requests ADD COLUMN smarttech_validated_at DATETIME",
+                                'smarttech_print_price':     "ALTER TABLE licence_pro_requests ADD COLUMN smarttech_print_price FLOAT",
+                            }
+                            for col, sql in lpr_smarttech_col_defs.items():
                                 if col not in lpr_cols:
                                     conn.execute(text(sql))
                                     logger.info(f"Added licence_pro_requests.{col} column")
@@ -1342,8 +1386,13 @@ def create_app():
                         "ALTER TABLE auto_ecoles ADD COLUMN IF NOT EXISTS email VARCHAR(150)",
                         "ALTER TABLE auto_ecoles ADD COLUMN IF NOT EXISTS instructors_count INTEGER",
                         "ALTER TABLE auto_ecoles ADD COLUMN IF NOT EXISTS is_conforme BOOLEAN NOT NULL DEFAULT FALSE",
+                        "ALTER TABLE auto_ecoles ADD COLUMN IF NOT EXISTS documents_validated BOOLEAN NOT NULL DEFAULT FALSE",
+                        "ALTER TABLE auto_ecoles ADD COLUMN IF NOT EXISTS documents_validated_at TIMESTAMP",
+                        "ALTER TABLE auto_ecoles ADD COLUMN IF NOT EXISTS documents_validated_by VARCHAR(100)",
                         # exam_settings
                         "ALTER TABLE exam_settings ADD COLUMN IF NOT EXISTS link_token VARCHAR(32)",
+                        "ALTER TABLE exam_settings ADD COLUMN IF NOT EXISTS theme_counts_json TEXT",
+                        "ALTER TABLE exam_settings ADD COLUMN IF NOT EXISTS exam_open_time TIME",
                         # exam_questions
                         "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS option_a_image VARCHAR(255)",
                         "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS option_b_image VARCHAR(255)",
@@ -1353,6 +1402,7 @@ def create_app():
                         "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS updated_by VARCHAR(100)",
                         "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS created_by_auto_ecole_id INTEGER REFERENCES auto_ecoles(id)",
                         "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS updated_by_auto_ecole_id INTEGER REFERENCES auto_ecoles(id)",
+                        "ALTER TABLE exam_questions ADD COLUMN IF NOT EXISTS theme VARCHAR(80)",
                         # exam_attempts
                         "ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS paused_at TIMESTAMP",
                         # carte_grise_setting
@@ -1394,6 +1444,10 @@ def create_app():
                         "ALTER TABLE licence_pro_requests ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP",
                         "ALTER TABLE licence_pro_requests ADD COLUMN IF NOT EXISTS paid_by VARCHAR(100)",
                         "ALTER TABLE licence_pro_requests ADD COLUMN IF NOT EXISTS receipt_number VARCHAR(100)",
+                        "ALTER TABLE licence_pro_requests ADD COLUMN IF NOT EXISTS smarttech_print_validated BOOLEAN NOT NULL DEFAULT FALSE",
+                        "ALTER TABLE licence_pro_requests ADD COLUMN IF NOT EXISTS smarttech_validated_by VARCHAR(100)",
+                        "ALTER TABLE licence_pro_requests ADD COLUMN IF NOT EXISTS smarttech_validated_at TIMESTAMP",
+                        "ALTER TABLE licence_pro_requests ADD COLUMN IF NOT EXISTS smarttech_print_price FLOAT",
                         # licence_pro_settings
                         "ALTER TABLE licence_pro_settings ADD COLUMN IF NOT EXISTS price_taxi_ville FLOAT NOT NULL DEFAULT 0",
                         "ALTER TABLE licence_pro_settings ADD COLUMN IF NOT EXISTS price_transport_commun FLOAT NOT NULL DEFAULT 0",
@@ -1428,6 +1482,26 @@ def create_app():
 
         except Exception as e:
             logger.warning(f"Could not auto-fix SQLite schema: {e}")
+
+        # Backfill theme on exam questions created before the theme feature existed
+        try:
+            from app.models import ExamQuestion
+            from app.exam_theme_backfill import QUESTION_THEME_MAP
+            untagged = ExamQuestion.query.filter(
+                (ExamQuestion.theme == None) | (ExamQuestion.theme == '')
+            ).all()
+            backfilled = 0
+            for q in untagged:
+                theme = QUESTION_THEME_MAP.get(q.question_text)
+                if theme:
+                    q.theme = theme
+                    backfilled += 1
+            if backfilled:
+                db.session.commit()
+                logger.info(f"Backfilled theme on {backfilled} pre-existing exam questions")
+        except Exception as e:
+            logger.warning(f"Could not backfill exam question themes: {e}")
+            db.session.rollback()
 
         # Initialize QR codes for all phones that don't have one
         from app.models import Phone, User

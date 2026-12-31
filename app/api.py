@@ -6612,6 +6612,25 @@ def delete_auto_ecole_document(auto_ecole_id, doc_id):
     return jsonify({'ok': True})
 
 
+@api_bp.route('/auto-ecoles/<int:auto_ecole_id>/documents/validate', methods=['POST'])
+@login_required
+def validate_auto_ecole_documents(auto_ecole_id):
+    """Le DG/DT/DR valide (ou invalide) les documents d'une auto-école. Tant que ce
+    n'est pas validé, l'auto-école n'a accès qu'à ses pages Documents et Examen —
+    voir _require_auto_ecole_account dans routes.py."""
+    if not _is_auto_ecole_manager():
+        return jsonify({'error': 'Accès refusé'}), 403
+    from app.models import AutoEcole
+    ae = AutoEcole.query.get_or_404(auto_ecole_id)
+    data = request.get_json() or {}
+    validated = bool(data.get('validated'))
+    ae.documents_validated = validated
+    ae.documents_validated_at = now_comoros() if validated else None
+    ae.documents_validated_by = current_user.username if validated else None
+    db.session.commit()
+    return jsonify(ae.to_dict())
+
+
 @api_bp.route('/auto-ecoles/<int:auto_ecole_id>/account', methods=['POST'])
 @login_required
 def create_auto_ecole_account(auto_ecole_id):
@@ -6933,6 +6952,7 @@ def list_exam_questions():
 
 
 def _validate_exam_question_payload(data):
+    from app.models import ExamQuestion
     errors = []
     question_text = (data.get('question_text') or '').strip()
     option_a = (data.get('option_a') or '').strip()
@@ -6940,17 +6960,21 @@ def _validate_exam_question_payload(data):
     option_c = (data.get('option_c') or '').strip()
     option_d = (data.get('option_d') or '').strip()
     correct_option = (data.get('correct_option') or '').strip().lower()
+    theme = (data.get('theme') or '').strip()
     if not question_text:
         errors.append("L'énoncé de la question est requis.")
     if not all([option_a, option_b, option_c, option_d]):
         errors.append('Les 4 réponses sont requises.')
     if correct_option not in ('a', 'b', 'c', 'd'):
         errors.append('La bonne réponse doit être sélectionnée.')
+    if theme not in ExamQuestion.THEMES:
+        errors.append('Le thème de la question doit être sélectionné.')
     return errors, {
         'question_text': question_text,
         'option_a': option_a, 'option_b': option_b,
         'option_c': option_c, 'option_d': option_d,
         'correct_option': correct_option,
+        'theme': theme,
     }
 
 
@@ -7033,6 +7057,7 @@ def create_exam_question():
         option_a=fields['option_a'], option_b=fields['option_b'],
         option_c=fields['option_c'], option_d=fields['option_d'],
         correct_option=fields['correct_option'],
+        theme=fields['theme'],
         # A question submitted by an auto-école starts inactive — a DG/DT must
         # review and activate it (toggle-active) before it's live in the
         # official bank. DG/DT-created questions are unaffected (live as before).
@@ -7075,6 +7100,7 @@ def update_exam_question(question_id):
     q.option_c = fields['option_c']
     q.option_d = fields['option_d']
     q.correct_option = fields['correct_option']
+    q.theme = fields['theme']
     q.updated_at = now_comoros()
 
     is_auto_ecole = isinstance(current_user, AutoEcoleAccount)
@@ -7152,7 +7178,7 @@ def import_exam_questions_csv():
         return jsonify({'error': "Impossible de lire le fichier (utilisez un encodage UTF-8)."}), 400
 
     reader = csv.DictReader(_io.StringIO(raw))
-    required_cols = {'question_text', 'option_a', 'option_b', 'option_c', 'option_d', 'correct_option'}
+    required_cols = {'question_text', 'option_a', 'option_b', 'option_c', 'option_d', 'correct_option', 'theme'}
     found_cols = {(c or '').strip() for c in (reader.fieldnames or [])}
     if not required_cols.issubset(found_cols):
         return jsonify({'error': 'Colonnes attendues : ' + ', '.join(sorted(required_cols)) + '.'}), 400
@@ -7174,6 +7200,7 @@ def import_exam_questions_csv():
         c = (row.get('option_c') or '').strip()
         d = (row.get('option_d') or '').strip()
         correct = (row.get('correct_option') or '').strip().lower()
+        theme = (row.get('theme') or '').strip()
 
         errs = []
         if not text:
@@ -7182,6 +7209,8 @@ def import_exam_questions_csv():
             errs.append('une ou plusieurs réponses sont vides')
         if correct not in ('a', 'b', 'c', 'd'):
             errs.append("correct_option doit être 'a', 'b', 'c' ou 'd'")
+        if theme not in ExamQuestion.THEMES:
+            errs.append("theme doit être l'un des 8 thèmes officiels")
         if errs:
             blocking_errors.append({'row': i, 'error': ', '.join(errs)})
             continue
@@ -7191,7 +7220,7 @@ def import_exam_questions_csv():
         seen_texts.add(text)
         to_create.append(ExamQuestion(
             question_text=text, option_a=a, option_b=b, option_c=c, option_d=d,
-            correct_option=correct, created_by=current_user.username,
+            correct_option=correct, theme=theme, created_by=current_user.username,
         ))
 
     if blocking_errors:
@@ -7225,17 +7254,28 @@ def update_exam_settings():
     data = request.get_json() or {}
     s = ExamSetting.get()
 
+    theme_counts = data.get('theme_counts')
+    if not isinstance(theme_counts, dict):
+        return jsonify({'error': 'Répartition par thème manquante ou invalide.'}), 400
+
     try:
-        questions_per_exam = int(data.get('questions_per_exam'))
         session_duration_minutes = int(data.get('session_duration_minutes'))
         min_correct_to_pass = int(data.get('min_correct_to_pass'))
     except (TypeError, ValueError):
         return jsonify({'error': 'Valeurs numériques invalides.'}), 400
 
-    if questions_per_exam <= 0 or session_duration_minutes <= 0 or min_correct_to_pass <= 0:
+    if session_duration_minutes <= 0 or min_correct_to_pass <= 0:
         return jsonify({'error': 'Les valeurs doivent être supérieures à 0.'}), 400
-    if min_correct_to_pass > questions_per_exam:
-        return jsonify({'error': 'Le minimum de bonnes réponses ne peut pas dépasser le nombre de questions.'}), 400
+
+    try:
+        s.set_theme_counts(theme_counts)
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+
+    if s.questions_per_exam <= 0:
+        return jsonify({'error': 'Configurez au moins une question pour un thème.'}), 400
+    if min_correct_to_pass > s.questions_per_exam:
+        return jsonify({'error': 'Le minimum de bonnes réponses ne peut pas dépasser le nombre total de questions.'}), 400
 
     exam_date_raw = (data.get('exam_date') or '').strip()
     exam_date = None
@@ -7245,16 +7285,24 @@ def update_exam_settings():
         except ValueError:
             return jsonify({'error': 'Date invalide.'}), 400
 
+    exam_open_time_raw = (data.get('exam_open_time') or '').strip()
+    exam_open_time = None
+    if exam_open_time_raw:
+        try:
+            exam_open_time = datetime.strptime(exam_open_time_raw, '%H:%M').time()
+        except ValueError:
+            return jsonify({'error': "Heure d'ouverture invalide."}), 400
+
     # Une nouvelle date = une nouvelle "ouverture" de l'examen : on régénère le
     # jeton d'accès pour que l'ancien lien DrivingTest (déjà potentiellement
     # partagé pour le round précédent) ne fonctionne plus.
     if exam_date != s.exam_date:
         s.link_token = secrets.token_urlsafe(16)
 
-    s.questions_per_exam = questions_per_exam
     s.session_duration_minutes = session_duration_minutes
     s.min_correct_to_pass = min_correct_to_pass
     s.exam_date = exam_date
+    s.exam_open_time = exam_open_time
     s.updated_at = now_comoros()
     s.updated_by = current_user.username
     db.session.commit()
@@ -7377,11 +7425,13 @@ def driving_test_start():
             'answers': json.loads(existing.answers) if existing.answers else {},
         })
 
-    active_qs = ExamQuestion.query.filter_by(is_active=True).all()
-    if len(active_qs) < settings.questions_per_exam:
+    from app.models import build_themed_exam_sample
+    if settings.questions_per_exam <= 0 or settings.theme_deficits():
         return jsonify({'error': "Pas assez de questions actives configurées pour composer l'examen. Contactez le DG/DT."}), 400
-
-    chosen = random.sample(active_qs, settings.questions_per_exam)
+    try:
+        chosen = build_themed_exam_sample(settings)
+    except ValueError:
+        return jsonify({'error': "Pas assez de questions actives configurées pour composer l'examen. Contactez le DG/DT."}), 400
     question_ids = [q.id for q in chosen]
     candidate_name = ((dossier.prenom or '') + ' ' + (dossier.nom or '')).strip()
     now = now_comoros()
@@ -7963,15 +8013,20 @@ def validate_licence_pro(req_id):
 @api_bp.route('/licence-pro/<int:req_id>/mark-printed', methods=['POST'])
 @login_required
 def mark_licence_pro_printed(req_id):
-    """Directeur Technique marks a Licence Professionnelle as printed (called right
-    before the browser print dialog fires) — either the first print (status must be
-    'validated') or a reprint (status 'printed' with an approved reprint request,
-    which this consumes back to None so the next reprint needs a fresh DG approval)."""
-    if not _is_licence_pro_dt():
-        return jsonify({'error': 'Réservé au Directeur Technique.'}), 403
+    """Marks a Licence Professionnelle as printed (called right before the browser
+    print dialog fires) — either the first print (status must be 'validated') or a
+    reprint (status 'printed' with an approved reprint request, which this consumes
+    back to None so the next reprint needs a fresh DG approval). Printing itself now
+    belongs to Smart Tech (like the driver's license biometric card) — the DT's own
+    print page is read-only, so in practice only a Smart Tech account reaches this."""
+    is_smart_tech = getattr(current_user, 'is_smart_tech', False)
+    if not (_is_licence_pro_dt() or is_smart_tech):
+        return jsonify({'error': 'Accès refusé'}), 403
 
     from app.models import LicenceProRequest
     req = LicenceProRequest.query.get_or_404(req_id)
+    if is_smart_tech and not req.smarttech_print_validated:
+        return jsonify({'error': "Cette licence pro n'est pas (ou plus) validée par Smart Tech."}), 409
     is_first_print = req.status == 'validated'
     is_approved_reprint = req.status == 'printed' and req.reprint_status == 'approved'
     if not (is_first_print or is_approved_reprint):
@@ -8057,6 +8112,41 @@ def list_dossiers_permis():
 
     dossiers = q.order_by(LicenseDossier.created_at.asc()).all()
     return jsonify([d.to_dict() for d in dossiers])
+
+
+@api_bp.route('/dossiers-permis/stats', methods=['GET'])
+@login_required
+def dossiers_permis_stats():
+    """Compteurs globaux (total/en_cours/rejete/complet) pour les cartes de stats du
+    dashboard — des COUNT() SQL plutôt que de sérialiser tous les dossiers, pour que
+    le polling périodique de cette page reste léger même quand la table grossit.
+    Inclut aussi `list_key`, une clé de changement bon marché (nombre + date de
+    dernière modif des dossiers en_cours/rejete) : le dashboard ne re-télécharge la
+    liste complète que si cette clé a changé depuis le dernier polling, au lieu de
+    la reconstruire à chaque cycle même quand rien n'a bougé."""
+    if not hasattr(current_user, 'role') or current_user.role not in ('administrateur', 'dgrtr'):
+        return jsonify({'error': 'Accès refusé'}), 403
+
+    q = LicenseDossier.query
+    if current_user.role == 'dgrtr' and getattr(current_user, 'country', None):
+        q = q.filter(db.or_(
+            LicenseDossier.country == current_user.country,
+            LicenseDossier.country == None,
+        ))
+
+    total = q.count()
+    complet = q.filter(LicenseDossier.status == 'complet').count()
+
+    from sqlalchemy import func
+    active_count, active_last_update = q.filter(
+        LicenseDossier.status.in_(['en_cours', 'rejete'])
+    ).with_entities(
+        func.count(LicenseDossier.id),
+        func.max(LicenseDossier.updated_at),
+    ).one()
+    list_key = f'{active_count}|{active_last_update.strftime("%Y-%m-%d %H:%M:%S") if active_last_update else ""}'
+
+    return jsonify({'total': total, 'complet': complet, 'list_key': list_key})
 
 
 @api_bp.route('/dossiers-permis/count-pending-signature', methods=['GET'])

@@ -1695,8 +1695,8 @@ def citizen_practice_exam_status():
         return jsonify({'error': 'Vérification du numéro requise.', 'code': 'phone_verification_required'}), 401
 
     settings = ExamSetting.get()
-    active_count = ExamQuestion.query.filter_by(is_active=True).count()
-    configured = settings.questions_per_exam > 0 and active_count >= settings.questions_per_exam
+    theme_counts = settings.get_theme_counts()
+    configured = sum(theme_counts.values()) > 0 and not settings.theme_deficits()
 
     free_total = int(SmartTechSetting.get('practice_free_count', 2))
     price_kmf = float(SmartTechSetting.get('practice_price_kmf', 500))
@@ -1733,8 +1733,7 @@ def citizen_practice_exam_start():
         return jsonify({'error': 'Vérification du numéro requise.', 'code': 'phone_verification_required'}), 401
 
     settings = ExamSetting.get()
-    active_qs = ExamQuestion.query.filter_by(is_active=True).all()
-    if settings.questions_per_exam <= 0 or len(active_qs) < settings.questions_per_exam:
+    if settings.questions_per_exam <= 0 or settings.theme_deficits():
         return jsonify({'error': "La pratique du Code de la route n'est pas encore configurée. Réessayez plus tard."}), 400
 
     free_total = int(SmartTechSetting.get('practice_free_count', 2))
@@ -1758,7 +1757,11 @@ def citizen_practice_exam_start():
         db.session.commit()
         return jsonify({'status': 'pending_payment', 'attempt_id': attempt.id, 'price_kmf': price_kmf})
 
-    chosen = random.sample(active_qs, settings.questions_per_exam)
+    from app.models import build_themed_exam_sample
+    try:
+        chosen = build_themed_exam_sample(settings)
+    except ValueError:
+        return jsonify({'error': "La pratique du Code de la route n'est pas encore configurée. Réessayez plus tard."}), 400
     question_ids = [q.id for q in chosen]
     attempt = PracticeAttempt(
         status='ready',

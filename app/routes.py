@@ -946,24 +946,40 @@ def _require_auto_ecole_account():
         abort(403)
 
 
+def _require_auto_ecole_documents_validated():
+    """Tant que le DGRTR n'a pas validé les documents de l'auto-école, seules les
+    pages Documents et Examen lui restent accessibles."""
+    _require_auto_ecole_account()
+    if not current_user.auto_ecole or not current_user.auto_ecole.documents_validated:
+        flash("Vos documents sont en attente de validation par le DGRTR. Cette page n'est pas encore accessible.", "warning")
+        return redirect(url_for('main.auto_ecole_documents_page'))
+    return None
+
+
 @main_bp.route('/auto-ecole-dashboard')
 @login_required
 def auto_ecole_dashboard():
-    _require_auto_ecole_account()
+    blocked = _require_auto_ecole_documents_validated()
+    if blocked:
+        return blocked
     return render_template('auto_ecole_dashboard.html')
 
 
 @main_bp.route('/auto-ecole/candidats')
 @login_required
 def auto_ecole_candidats_page():
-    _require_auto_ecole_account()
+    blocked = _require_auto_ecole_documents_validated()
+    if blocked:
+        return blocked
     return render_template('auto_ecole_candidats.html')
 
 
 @main_bp.route('/auto-ecole/vehicules')
 @login_required
 def auto_ecole_vehicules_page():
-    _require_auto_ecole_account()
+    blocked = _require_auto_ecole_documents_validated()
+    if blocked:
+        return blocked
     return render_template('auto_ecole_vehicules.html')
 
 
@@ -978,7 +994,8 @@ def auto_ecole_documents_page():
 @login_required
 def auto_ecole_examen_page():
     _require_auto_ecole_account()
-    return render_template('auto_ecole_examen.html')
+    from app.models import ExamQuestion
+    return render_template('auto_ecole_examen.html', exam_themes=ExamQuestion.THEMES)
 
 
 @main_bp.route('/insurance-sigva')
@@ -1347,45 +1364,54 @@ def mobile_money_amendes_page():
 @main_bp.route('/api/mobile-money/stats')
 @roles_required('mobile_money_agent')
 def api_mm_stats():
-    """Quick stats for the mobile money dashboard."""
+    """Quick stats for the mobile money dashboard — SQL aggregates only (no bulk
+    row loading), since this is polled every 30s and 'unpaid fines' in particular
+    only grows over the system's lifetime, unbounded by any date filter."""
     from app.models import Fine, Vehicle, CarteGrise
+    from sqlalchemy import func
 
-    unpaid_fines = Fine.query.filter_by(paid=False).all()
-    unpaid_vehicles = len({f.vehicle_id for f in unpaid_fines if f.vehicle_id})
-    unpaid_total = sum(float(f.amount or 0) for f in unpaid_fines)
+    unpaid_vehicles, unpaid_total = db.session.query(
+        func.count(func.distinct(Fine.vehicle_id)),
+        func.coalesce(func.sum(Fine.amount), 0),
+    ).filter(Fine.paid == False).one()
 
     cg_pending = CarteGrise.query.filter_by(status='en_attente_paiement').count()
 
     today_start = now_comoros().replace(hour=0, minute=0, second=0, microsecond=0)
 
-    fines_today = Fine.query.filter(Fine.paid == True, Fine.paid_at >= today_start).all()
-    fines_today_total = sum(float(f.amount or 0) for f in fines_today)
+    fines_today, fines_today_total = db.session.query(
+        func.count(Fine.id),
+        func.coalesce(func.sum(Fine.amount), 0),
+    ).filter(Fine.paid == True, Fine.paid_at >= today_start).one()
 
-    vignettes_today = Vehicle.query.filter(
-        Vehicle.vignette_last_paid_at >= today_start
-    ).all()
-    vignettes_today_total = sum(
-        float(getattr(v, 'vignette_last_paid_total_amount', 0) or 0) for v in vignettes_today
-    )
+    vignettes_today, vignettes_today_total = db.session.query(
+        func.count(Vehicle.id),
+        func.coalesce(func.sum(Vehicle.vignette_last_paid_total_amount), 0),
+    ).filter(Vehicle.vignette_last_paid_at >= today_start).one()
 
-    cg_confirmed_today = CarteGrise.query.filter(
+    cg_today, cg_today_total = db.session.query(
+        func.count(CarteGrise.id),
+        func.coalesce(func.sum(CarteGrise.prix), 0),
+    ).filter(
         CarteGrise.status.in_(['en_attente', 'signee']),
         CarteGrise.updated_at >= today_start,
-    ).all()
-    cg_today_total = sum(float(c.prix or 0) for c in cg_confirmed_today)
+    ).one()
 
+    fines_today_total = round(float(fines_today_total), 2)
+    vignettes_today_total = round(float(vignettes_today_total), 2)
+    cg_today_total = round(float(cg_today_total), 2)
     today_total = round(fines_today_total + vignettes_today_total + cg_today_total, 2)
 
     return jsonify({
         'unpaid_vehicles': unpaid_vehicles,
-        'unpaid_total': round(unpaid_total, 2),
+        'unpaid_total': round(float(unpaid_total), 2),
         'cg_pending': cg_pending,
-        'fines_paid_today': len(fines_today),
-        'fines_paid_today_total': round(fines_today_total, 2),
-        'vignettes_today': len(vignettes_today),
-        'vignettes_today_total': round(vignettes_today_total, 2),
-        'cg_today': len(cg_confirmed_today),
-        'cg_today_total': round(cg_today_total, 2),
+        'fines_paid_today': fines_today,
+        'fines_paid_today_total': fines_today_total,
+        'vignettes_today': vignettes_today,
+        'vignettes_today_total': vignettes_today_total,
+        'cg_today': cg_today,
+        'cg_today_total': cg_today_total,
         'today_total': today_total,
     })
 
@@ -1666,6 +1692,7 @@ def driving_test_page():
                             link_invalid=is_open and not link_valid,
                             exam_not_open_yet=has_date and not is_open,
                             exam_date=settings.exam_date.strftime('%d/%m/%Y') if settings.exam_date else '',
+                            exam_open_time=settings.exam_open_time.strftime('%H:%M') if settings.exam_open_time else '00:00',
                             exam_token=token,
                             questions_per_exam=settings.questions_per_exam,
                             session_duration_minutes=settings.session_duration_minutes,
@@ -1678,7 +1705,8 @@ def dgrtr_examen():
     """Banque de questions de l'examen théorique — accessible au DG, au DT et aux employés DGRTR."""
     if current_user.role == 'dgrtr' and getattr(current_user, 'dgrtr_type', None) not in ('directeur_general', 'directeur_technique', 'employe'):
         abort(403)
-    return render_template('dgrtr_examen.html')
+    from app.models import ExamQuestion
+    return render_template('dgrtr_examen.html', exam_themes=ExamQuestion.THEMES)
 
 
 @main_bp.route('/dgrtr/auto-ecoles/<int:auto_ecole_id>')
@@ -1747,9 +1775,12 @@ def dgrtr_licence_pro_print(req_id):
         _img.save(_buf, format='PNG')
         qr_data_uri = 'data:image/png;base64,' + _b64.b64encode(_buf.getvalue()).decode('ascii')
 
+    # Printing moved to Smart Tech (like the driver's license biometric card) —
+    # the DT/DG only consult this page now, they never actually print from here.
     return render_template(
         'dgrtr_licence_pro_print.html',
         req=req, lic=lic, settings=settings, qr_data_uri=qr_data_uri, front_title=front_title,
+        readonly=True,
     )
 
 
